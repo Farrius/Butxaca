@@ -1,6 +1,7 @@
 import { CategoryStore, CURRENCIES, ICON_CHOICES, formatMoney } from './data/categories.js';
 import { LocalStore, toCSV } from './data/store.js';
 import { rangeFor, shift, inRange, labelFor, toISODate, parseISODate } from './data/period.js';
+import { decodeCSVBytes, readCSV, detectFormats, previewImport, expensesFromPreview, parseDate, normText, NEW_CATEGORY, IMPORT_FIELDS } from './data/import.js';
 
 const store = new LocalStore();
 const categories = new CategoryStore(store.storage);
@@ -16,6 +17,7 @@ const state = {
   expanded: new Set(),
   editing: null, // category being edited in the menu
   showAllCats: false,
+  import: null, // CSV import in progress (see "Import from CSV")
 };
 
 // Locale decimal separator ("," in Catalan/Spanish, "." in English).
@@ -146,6 +148,7 @@ function renderDonut(totals) {
 
 function render() {
   const totals = totalsByCategory(periodExpenses());
+  $('importHint').hidden = state.expenses.length > 0;
   renderHeader();
   renderBoard(totals);
   renderDonut(totals);
@@ -557,7 +560,7 @@ function startDrag(ev, id) {
 
 // ---------- Misc ----------
 let toastTimer;
-function toast(msg, undo) {
+function toast(msg, undo, ms = 4000) {
   const t = $('toast');
   t.innerHTML = `<span>${escapeHtml(msg)}</span>`;
   if (undo) {
@@ -568,7 +571,7 @@ function toast(msg, undo) {
   }
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 4000);
+  toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 async function exportCSV() {
@@ -593,6 +596,337 @@ async function exportCSV() {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   toast(`Exported ${rows.length} expenses`);
+}
+
+// ---------- Import from CSV ----------
+// Two sheets: #importIntroSheet (where to get a file + "Choose file") and
+// #importSheet (questions if needed → summary → categories → "Add N expenses").
+// state.import: null, or { fileName, data: { delimiter, headers, rows }, options, map, preview, showColumns }
+// Parsing and guessing live in data/import.js; this is only the UI.
+const IMPORT_FIELD_LABELS = { date: 'Date', amount: 'Amount', category: 'Category', note: 'Note', currency: 'Currency' };
+const IMPORT_SOURCE_LABELS = { butxaca: '👛 Butxaca backup', monefy: '💚 Monefy export', generic: '📄 CSV file' };
+const plural = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+
+function openImportIntro(problem = '') {
+  openSheet('importIntroSheet');
+  $('importIntroError').textContent = problem;
+  $('importIntroSheet').scrollTop = 0;
+}
+
+async function onImportFile(ev) {
+  const file = ev.target.files?.[0];
+  ev.target.value = ''; // so picking the same file again still works
+  if (file) await importFromFile(file);
+}
+
+/** Read a picked or dropped file and open the review sheet, or explain on the intro sheet what's wrong. */
+async function importFromFile(file) {
+  let bytes;
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } catch {
+    return openImportIntro(`Couldn't open ${file.name}. Try saving it again.`);
+  }
+  const sig = String.fromCharCode(...bytes.slice(0, 4));
+  if (sig.startsWith('PK') || (bytes[0] === 0xd0 && bytes[1] === 0xcf)) {
+    return openImportIntro(`“${file.name}” is an Excel or Numbers file. Export it again choosing CSV, or open it and use Save as → CSV.`);
+  }
+  if (sig === '%PDF') {
+    return openImportIntro(`“${file.name}” is a PDF. Butxaca needs a CSV file: look for “Export as CSV” or “Download movements” in your bank or app.`);
+  }
+  let parsed;
+  try {
+    parsed = readCSV(decodeCSVBytes(bytes), { defaultCurrency: state.currency });
+  } catch {
+    return openImportIntro(`Couldn't read “${file.name}”. Is it a CSV file?`);
+  }
+  if (parsed.headers.length < 2 || !parsed.rows.length) {
+    return openImportIntro(`“${file.name}” has no rows Butxaca can read. It needs one line per expense, with at least a date and an amount.`);
+  }
+  const { options, ...data } = parsed;
+  // Start from the choices made in earlier imports ("Toiletry" → Health), if those categories still exist.
+  const remembered = store.getSettings().importCategories || {};
+  const map = Object.fromEntries(Object.entries(remembered).filter(([, id]) => categories.active().some((c) => c.id === id)));
+  state.import = { fileName: file.name, data, options, map, preview: null, showColumns: false };
+  renderImport();
+  openSheet('importSheet');
+  $('importSheet').scrollTop = 0;
+}
+
+// Icon for a category the import creates, from words in its name (en / es / ca).
+const IMPORT_ICONS = [
+  [/\b(pet|pets|mascota|mascotes|mascotas|dog|gos|perro|cat|gat|gato)\b/, '🐶'],
+  [/(toilet|higien|cosmet|beauty|bellesa|belleza|perfum)/, '🧴'],
+  [/(coffee|cafe)/, '☕'],
+  [/(beer|cervez|cervesa|drink|copes|copas)/, '🍺'],
+  [/(travel|trip|viaje|viatge|holiday|vacacion|vacances|flight|vuelo|vol)/, '✈️'],
+  [/(hotel|hostal)/, '🏨'],
+  [/(fuel|gasolin|benzina|diesel)/, '⛽'],
+  [/\b(rent|lloguer|alquiler|mortgage|hipoteca)/, '🏠'],
+  [/\b(electric|light|luz|llum)/, '💡'],
+  [/\b(water|agua|aigua)\b/, '💧'],
+  [/(subscri|suscrip|subscrip|streaming|netflix|spotify)/, '📺'],
+  [/(book|llibre|libro)/, '📚'],
+  [/(educa|school|escola|colegio|course|curs|curso|universi)/, '🎓'],
+  [/\b(baby|bebe|kid|child|nen|nena|nino|nina)/, '👶'],
+  [/(toy|joguin|juguet)/, '🧸'],
+  [/(insur|seguro|asseguran)/, '🛡️'],
+  [/\b(bank|banco|banc|fees?|comision|comissio)/, '🏦'],
+  [/(saving|ahorro|estalvi|invest)/, '📈'],
+  [/(hair|pelu|perruq|barber)/, '💇'],
+  [/\b(dent|dentist|dentista)\b/, '🦷'],
+  [/(doctor|metge|medic)/, '🩺'],
+  [/(game|joc|juego|videojoc)/, '🎮'],
+  [/(music|musica|concert)/, '🎵'],
+  [/(tobacco|tabac|tabaco|smok)/, '🚬'],
+  [/(computer|ordinador|ordenador|tech|electron)/, '💻'],
+  [/(party|festa|fiesta)/, '🎉'],
+  [/(charity|donat|donacio|ong)/, '❤️'],
+  [/(clean|neteja|limpieza)/, '🧹'],
+  [/(repair|repara|bricolat|bricolaje|tool)/, '🔧'],
+  [/(shoe|sabata|zapato)/, '👟'],
+  [/(furniture|moble|mueble)/, '🛋️'],
+  [/\b(bike|bici)/, '🚲'],
+  [/\b(metro|train|tren)\b/, '🚇'],
+  [/\b(bread|pa|pan|bakery|forn|panaderia)\b/, '🥖'],
+  [/(pizza|takeaway|delivery|glovo)/, '🍕'],
+];
+function importCategoryIcon(label) {
+  const n = normText(label);
+  return (IMPORT_ICONS.find(([re]) => re.test(n)) || [null, '🏷️'])[1];
+}
+
+/** Label for a category the import creates. Butxaca backups store ids ("eating_out"). */
+function importCategoryLabel(name) {
+  if (state.import?.options.source !== 'butxaca') return name;
+  const s = name.replace(/_/g, ' ');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** Icon + label a source category will end up with (existing category, or the one the import creates). */
+function importTarget(target, name) {
+  if (target.startsWith(NEW_CATEGORY)) {
+    const label = importCategoryLabel(name);
+    return { icon: importCategoryIcon(label), label, isNew: true };
+  }
+  const c = categories.get(target);
+  return { icon: c.icon, label: c.label, isNew: false, archived: !!c.archived };
+}
+
+function renderImport() {
+  const imp = state.import;
+  if (!imp) return;
+  const { data, options: o } = imp;
+  const p = previewImport(data, o, { existing: state.expenses, categories: categories.items, map: imp.map });
+  imp.preview = p;
+  const n = p.items.length;
+  const missing = o.columns.date < 0 || o.columns.amount < 0;
+  const opt = (value, label, current) =>
+    `<option value="${escapeHtml(value)}"${value === current ? ' selected' : ''}>${label}</option>`;
+
+  // Column pickers show an example value, so "Started Date — 2026-11-02" is easy to recognise.
+  const example = (i) => {
+    const v = data.rows.map((r) => String(r[i] ?? '').trim()).find(Boolean) || '';
+    return v.length > 22 ? `${v.slice(0, 21)}…` : v;
+  };
+  const colSelect = (field) => {
+    const required = field === 'date' || field === 'amount';
+    const current = String(o.columns[field]);
+    return `<select class="select" data-col="${field}">
+      ${opt('-1', required ? 'Choose a column…' : '— none —', current)}
+      ${data.headers.map((h, i) => opt(String(i), escapeHtml(h || `Column ${i + 1}`) + (example(i) ? ` — ${escapeHtml(example(i))}` : ''), current)).join('')}
+    </select>`;
+  };
+
+  // 1. Questions: only what we couldn't work out ourselves.
+  const questions = [];
+  if (o.columns.date < 0) questions.push(`<div class="imp-q"><p><b>Which column has the date?</b></p>${colSelect('date')}</div>`);
+  if (o.columns.amount < 0) questions.push(`<div class="imp-q"><p><b>Which column has the amount?</b></p>${colSelect('amount')}</div>`);
+  if (!missing && o.dateAmbiguous) {
+    const ex = data.rows.map((r) => String(r[o.columns.date] ?? '').trim())
+      .find((v) => parseDate(v, 'DMY') && parseDate(v, 'MDY') && parseDate(v, 'DMY') !== parseDate(v, 'MDY'));
+    if (ex) {
+      const long = (iso) => parseISODate(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+      const choice = (order) => `<button data-action="dateOrder" data-value="${order}" class="${o.dateOrder === order ? 'sel' : ''}">${long(parseDate(ex, order))}</button>`;
+      questions.push(`<div class="imp-q">
+        <p><b>What date is “${escapeHtml(ex.split(/[ T]/)[0])}”?</b><small>Dates in this file can be read two ways. Pick the right one.</small></p>
+        <div class="imp-choices">${choice('DMY')}${choice('MDY')}</div>
+      </div>`);
+    }
+  }
+
+  // 2. Summary: what will be added, with the first few rows so it's easy to check.
+  const s = p.skipped;
+  const fmtDay = (d) => parseISODate(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const fmtShort = (d) => parseISODate(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  const firstRows = p.items.slice(0, 3).map((it) => {
+    const t = importTarget(p.map[it.category], it.category);
+    return `<div class="imp-row"><span class="imp-row-date">${fmtShort(it.date)}</span>
+      <span class="imp-row-what">${escapeHtml(t.icon)} ${escapeHtml(it.note || t.label)}</span>
+      <b>${formatMoney(it.amount, it.currency)}</b></div>`;
+  }).join('');
+  const summary = n
+    ? `<div class="imp-summary">
+        <div class="imp-big">✅ ${plural(n, 'expense')} ready to add</div>
+        <div class="imp-total">${Object.entries(p.totals).map(([c, a]) => formatMoney(a, c)).join(' + ')}</div>
+        <small>${p.range.start === p.range.end ? fmtDay(p.range.start) : `${fmtDay(p.range.start)} → ${fmtDay(p.range.end)}`}</small>
+        <div class="imp-rows">${firstRows}${n > 3 ? `<small>…and ${n - 3} more</small>` : ''}</div>
+      </div>`
+    : `<div class="imp-summary">
+        <div class="imp-big">${s.duplicate ? '👍 Nothing new to add' : 'No expenses found'}</div>
+        <small>${s.duplicate ? 'Everything in this file is already in Butxaca.' : 'Check “Something looks wrong?” below.'}</small>
+      </div>`;
+  const notAdded = [
+    s.duplicate && `${plural(s.duplicate, 'expense')} you already have`,
+    s.income && `${plural(s.income, 'income entry', 'income entries')} (Butxaca only tracks spending)`,
+    s.transfer && `${plural(s.transfer, 'transfer')} between your accounts`,
+    s.zero && `${plural(s.zero, 'line')} with no amount`,
+    s.invalid.length && `${plural(s.invalid.length, 'line')} that couldn't be read`,
+  ].filter(Boolean);
+  const invalidLines = s.invalid.slice(0, 5)
+    .map((x) => `Line ${x.line}: ${x.reason === 'date' ? 'date' : 'amount'} “${escapeHtml(x.value || 'empty')}”`)
+    .concat(s.invalid.length > 5 ? [`…and ${s.invalid.length - 5} more`] : []).join('<br/>');
+  const skipped = notAdded.length && (n || !s.duplicate || notAdded.length > 1)
+    ? `<div class="imp-skipped"><b>Not added</b><ul>${notAdded.map((x) => `<li>${x}</li>`).join('')}</ul>
+        ${s.invalid.length ? `<details class="imp-more"><summary>Show lines that couldn't be read</summary><p>${invalidLines}</p></details>` : ''}</div>`
+    : '';
+
+  // 3. Categories: new ones first, since those are the ones worth a look.
+  const hasCategoryColumn = o.columns.category >= 0;
+  const isNew = (g) => p.map[g.name].startsWith(NEW_CATEGORY);
+  const newCount = p.categories.filter(isNew).length;
+  const ordered = [...p.categories.filter(isNew), ...p.categories.filter((g) => !isNew(g))];
+  const active = categories.active();
+  const catRows = ordered.map((g) => {
+    const target = p.map[g.name];
+    const t = importTarget(target, g.name);
+    const totals = Object.entries(g.totals).map(([c, a]) => formatMoney(a, c)).join(' + ');
+    const choices = [
+      g.name ? opt(NEW_CATEGORY + g.name, `${escapeHtml(importCategoryIcon(importCategoryLabel(g.name)))} ${escapeHtml(importCategoryLabel(g.name))} (new)`, target) : '',
+      t.archived ? opt(target, `${escapeHtml(t.icon)} ${escapeHtml(t.label)} (deleted)`, target) : '',
+      ...active.map((c) => opt(c.id, `${escapeHtml(c.icon)} ${escapeHtml(c.label)}`, target)),
+    ].join('');
+    const name = hasCategoryColumn ? (g.name ? escapeHtml(g.name) : '<i>No category</i>') : 'All expenses';
+    return `<div class="imp-cat">
+        <div class="imp-cat-name"><strong>${name}${t.isNew ? ' <span class="imp-badge">new</span>' : ''}</strong><small>${plural(g.count, 'expense')} · ${totals}</small></div>
+        <span class="imp-arrow" aria-hidden="true">→</span>
+        <select class="select" data-cat="${escapeHtml(g.name)}" aria-label="Butxaca category for ${escapeHtml(g.name || 'expenses with no category')}">${choices}</select>
+      </div>`;
+  }).join('');
+  const catHint = !hasCategoryColumn
+    ? 'This file has no categories. Pick where its expenses go:'
+    : [p.categories.length - newCount && `${p.categories.length - newCount} matched to yours`, newCount && `${newCount} will be created`]
+      .filter(Boolean).join(', ') + '. Tap one to change it.';
+  const categoriesHtml = n ? `<h3 class="imp-h">${hasCategoryColumn ? 'Categories' : 'Category'}</h3><p class="hint top">${catHint}</p>${catRows}` : '';
+
+  // 4. Everything else, tucked away.
+  const advanced = `
+    <details class="imp-box" id="importColumns"${imp.showColumns ? ' open' : ''}>
+      <summary>Something looks wrong? Adjust how the file is read</summary>
+      <div class="imp-grid">
+        ${IMPORT_FIELDS.map((f) => `<label>${IMPORT_FIELD_LABELS[f]}</label>${colSelect(f)}`).join('')}
+        ${o.columns.currency < 0 ? `<label>Currency</label><select class="select" data-opt="currency">${CURRENCIES.map((c) => opt(c.code, `${c.code} — ${c.name}`, o.currency)).join('')}</select>` : ''}
+        <label>Dates</label>
+        <select class="select" data-opt="dateOrder">
+          ${opt('DMY', 'Day/month/year (31/12)', o.dateOrder)}${opt('MDY', 'Month/day/year (12/31)', o.dateOrder)}${opt('YMD', 'Year-month-day', o.dateOrder)}
+        </select>
+        <label>Decimals</label>
+        <select class="select" data-opt="decimal">${opt(',', '1.234,56', o.decimal)}${opt('.', '1,234.56', o.decimal)}</select>
+        <label>Add</label>
+        <select class="select" data-opt="signMode">
+          ${opt('negative', 'Only negative amounts (spending)', o.signMode)}${opt('all', 'Every line', o.signMode)}
+        </select>
+      </div>
+    </details>`;
+
+  $('importBody').innerHTML = `
+    <p class="imp-source">${IMPORT_SOURCE_LABELS[o.source]} · ${escapeHtml(imp.fileName)}</p>
+    ${questions.length ? `<div class="imp-questions">${questions.join('')}</div>` : ''}
+    ${missing ? '' : summary + skipped + categoriesHtml}
+    ${advanced}
+    <button class="confirm" id="importConfirm"${n && !missing ? '' : ' disabled'}>${
+      missing ? `Answer the question${questions.length > 1 ? 's' : ''} above` : n ? `Add ${plural(n, 'expense')}` : 'Nothing to add'}</button>`;
+
+  // <details> "toggle" doesn't bubble, so listen on the new element each render.
+  $('importColumns').addEventListener('toggle', (e) => { imp.showColumns = e.target.open; });
+}
+
+function onImportChange(e) {
+  const imp = state.import;
+  const t = e.target;
+  if (!imp || t.tagName !== 'SELECT') return;
+  const o = imp.options;
+  if (t.dataset.col) {
+    o.columns = { ...o.columns, [t.dataset.col]: Number(t.value) };
+    // A different date/amount column may use a different date order / decimal mark.
+    const f = detectFormats(imp.data.rows, o.columns, imp.data.delimiter);
+    if (t.dataset.col === 'date') Object.assign(o, { dateOrder: f.dateOrder, dateAmbiguous: f.dateAmbiguous });
+    if (t.dataset.col === 'amount') Object.assign(o, { decimal: f.decimal, signMode: f.signMode });
+    if (t.dataset.col === 'category') imp.map = {};
+  } else if (t.dataset.opt) {
+    o[t.dataset.opt] = t.value;
+  } else if ('cat' in t.dataset) {
+    imp.map[t.dataset.cat] = t.value;
+  }
+  renderImport();
+}
+
+function onImportClick(e) {
+  const b = e.target.closest('button');
+  if (!b || !state.import) return;
+  if (b.id === 'importConfirm') confirmImport();
+  else if (b.dataset.action === 'dateOrder') {
+    state.import.options.dateOrder = b.dataset.value;
+    renderImport();
+  }
+}
+
+async function confirmImport() {
+  const imp = state.import;
+  const p = imp?.preview;
+  if (!p?.items.length) return;
+
+  // Create (or bring back) the categories chosen as "＋ New".
+  const resolved = {};
+  const created = [];
+  const revived = [];
+  for (const g of p.categories) {
+    const target = p.map[g.name];
+    if (!target.startsWith(NEW_CATEGORY)) { resolved[g.name] = target; continue; }
+    const label = importCategoryLabel(g.name);
+    const same = categories.items.find((c) => normText(c.label) === normText(label));
+    if (same && same.archived) { categories.unarchive(same.id); revived.push(same.id); }
+    else if (!same) created.push(categories.add({ label, icon: importCategoryIcon(label) }).id);
+    resolved[g.name] = same ? same.id : created[created.length - 1];
+  }
+  const dropCategories = () => {
+    for (const id of [...created, ...revived]) { try { categories.remove(id); } catch { /* keep the last one */ } }
+  };
+
+  const rows = expensesFromPreview(p, resolved);
+  try {
+    await store.addMany(rows);
+  } catch {
+    dropCategories();
+    toast('Not enough space on this device to import that file');
+    return;
+  }
+  if (imp.options.source !== 'butxaca') { // backups already use Butxaca ids
+    store.saveSettings({ importCategories: { ...(store.getSettings().importCategories || {}), ...resolved } });
+  }
+  state.import = null;
+  // Show the new expenses: if none fall in the period on screen, go to the latest one.
+  if (!rows.some((r) => inRange(r.date, rangeFor(state.period, state.anchor)))) state.anchor = parseISODate(p.range.end);
+  await reload();
+  closeAll();
+  const fmt = (d) => parseISODate(d).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+  const span = fmt(p.range.start) === fmt(p.range.end) ? fmt(p.range.start) : `${fmt(p.range.start)} – ${fmt(p.range.end)}`;
+  const otherCurrency = rows.some((r) => r.currency === state.currency) ? '' : ` · set the main currency to ${rows[0].currency} in ☰ to see them`;
+  toast(`Added ${plural(rows.length, 'expense')} (${span})${otherCurrency}`, async () => {
+    await store.removeMany(rows.map((r) => r.id));
+    dropCategories();
+    await reload();
+  }, 10000);
 }
 
 // ---------- Install / share (PWA) ----------
@@ -675,6 +1009,27 @@ function init() {
     b.addEventListener('click', () => setPeriod(b.dataset.period)));
   $('mainCurrency').addEventListener('change', (e) => setCurrency(e.target.value));
   $('exportBtn').addEventListener('click', exportCSV);
+
+  // Import
+  $('importBtn').addEventListener('click', () => openImportIntro());
+  $('importHint').addEventListener('click', () => openImportIntro());
+  $('importChoose').addEventListener('click', () => $('importFile').click());
+  $('importFile').addEventListener('change', onImportFile);
+  $('importBack').addEventListener('click', () => openImportIntro());
+  $('importBody').addEventListener('change', onImportChange);
+  $('importBody').addEventListener('click', onImportClick);
+  document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeAll));
+  // Desktop: drop a CSV file anywhere on the app.
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  document.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); document.body.classList.add('drop-ready'); } });
+  document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('drop-ready'); });
+  document.addEventListener('drop', (e) => {
+    document.body.classList.remove('drop-ready');
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    e.preventDefault();
+    importFromFile(file);
+  });
 
   // Categories
   $('addCategoryBtn').addEventListener('click', () => {

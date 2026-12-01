@@ -8,7 +8,7 @@ const path = require('path');
 const src = path.join(__dirname, '..', 'src', 'renderer');
 const read = (f) => fs.readFileSync(path.join(src, f), 'utf8');
 // Order matters: dependencies first, app.js last.
-const modules = ['data/categories.js', 'data/period.js', 'data/store.js', 'app.js'];
+const modules = ['data/categories.js', 'data/period.js', 'data/store.js', 'data/import.js', 'app.js'];
 const js = modules
   .map((f) => `// ---- ${f} ----\n` + read(f)
     .replace(/^import .*?;\s*$/gm, '')

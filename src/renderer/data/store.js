@@ -84,6 +84,20 @@ export class LocalStore {
     await this.#save(rows.filter((r) => r.id !== id));
   }
 
+  /** Add rows already built with makeExpense, in one write (CSV import). */
+  async addMany(newRows) {
+    const rows = await this.list();
+    rows.push(...newRows);
+    await this.#save(rows);
+  }
+
+  /** Remove several rows at once (undo an import). */
+  async removeMany(ids) {
+    const drop = new Set(ids);
+    const rows = await this.list();
+    await this.#save(rows.filter((r) => !drop.has(r.id)));
+  }
+
   getSettings() {
     try {
       return { currency: 'EUR', period: 'month', ...JSON.parse(this.storage.getItem(SETTINGS_KEY) || '{}') };
