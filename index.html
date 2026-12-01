@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#1f8a70" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+  <title>Butxaca</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Butxaca" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar-row">
+        <button id="menuBtn" class="icon-btn" aria-label="Menu">☰</button>
+        <div class="period-nav">
+          <button id="prevBtn" class="icon-btn" aria-label="Previous period">‹</button>
+          <button id="periodLabel" class="period-label" title="Change period"></button>
+          <button id="nextBtn" class="icon-btn" aria-label="Next period">›</button>
+        </div>
+        <span class="icon-btn" aria-hidden="true"></span>
+      </div>
+    </header>
+
+    <main class="board" id="board">
+      <!-- category cells are injected around the donut -->
+      <button class="donut" id="donut" aria-label="Show expenses">
+        <svg viewBox="0 0 200 200" id="donutSvg" aria-hidden="true"></svg>
+        <div class="donut-center">
+          <span class="donut-caption">Expenses</span>
+          <strong id="totalLabel">€0.00</strong>
+          <span class="donut-hint">tap for details</span>
+        </div>
+      </button>
+    </main>
+
+    <footer class="bottombar">
+      <button id="importHint" class="import-hint" hidden>📥 Coming from Monefy? <b>Import your expenses</b></button>
+      <button id="addBtn" class="fab" aria-label="Add expense"><span>+</span> Expense</button>
+    </footer>
+  </div>
+
+  <!-- Bottom sheets -->
+  <div class="scrim" id="scrim" hidden></div>
+
+  <section class="sheet" id="categorySheet" hidden aria-label="Choose category">
+    <div class="sheet-handle"></div>
+    <h2>Choose a category</h2>
+    <div class="cat-grid" id="categoryGrid"></div>
+  </section>
+
+  <section class="sheet amount-sheet" id="amountSheet" hidden aria-label="Enter amount">
+    <div class="amount-head" id="amountHead">
+      <button class="icon-btn light" id="amountBack" aria-label="Back">‹</button>
+      <span class="amount-cat" id="amountCat"></span>
+      <span class="spacer"></span>
+    </div>
+    <div class="amount-display">
+      <select id="currencySelect" aria-label="Currency"></select>
+      <output id="amountValue">0</output>
+    </div>
+    <div class="amount-meta">
+      <input type="date" id="dateInput" aria-label="Date" />
+      <input type="text" id="noteInput" placeholder="Note (optional)" maxlength="120" />
+    </div>
+    <div class="keypad" id="keypad">
+      <button>7</button><button>8</button><button>9</button>
+      <button>4</button><button>5</button><button>6</button>
+      <button>1</button><button>2</button><button>3</button>
+      <button data-key=".">,</button><button>0</button><button data-key="back" aria-label="Delete">⌫</button>
+    </div>
+    <button class="confirm" id="confirmBtn" disabled>Add expense</button>
+  </section>
+
+  <section class="sheet list-sheet" id="listSheet" hidden aria-label="Expenses by category">
+    <div class="sheet-handle"></div>
+    <div class="list-head">
+      <h2 id="listTitle">Expenses</h2>
+      <button class="icon-btn" id="listClose" aria-label="Close">✕</button>
+    </div>
+    <div id="listBody"></div>
+  </section>
+
+  <section class="sheet list-sheet import-sheet" id="importIntroSheet" hidden aria-label="Import expenses">
+    <div class="sheet-handle"></div>
+    <div class="list-head">
+      <h2>Import your expenses</h2>
+      <button class="icon-btn" data-close aria-label="Close">✕</button>
+    </div>
+    <p class="imp-lead">Bring your spending history into Butxaca from a file. You'll see everything before it's added.</p>
+    <p class="imp-error" id="importIntroError" role="alert"></p>
+
+    <div class="imp-source-card">
+      <div class="imp-source-title"><span>💚</span> From Monefy</div>
+      <ol class="imp-steps">
+        <li>In Monefy, open <b>Settings</b> and tap <b>Export to file</b>. Any options are fine.</li>
+        <li>Save the file on this phone (Files, Drive, email…).</li>
+        <li>Come back here and tap <b>Choose file</b>.</li>
+      </ol>
+    </div>
+    <div class="imp-source-card">
+      <div class="imp-source-title"><span>👛</span> From a Butxaca backup</div>
+      <p>The file you saved with <b>☰ → Export to spreadsheet</b>. Restoring it twice won't duplicate anything.</p>
+    </div>
+    <div class="imp-source-card">
+      <div class="imp-source-title"><span>🏦</span> From your bank or another app</div>
+      <p>Any <b>CSV</b> file with a date and an amount per row. Most banks offer one under “Download movements”.</p>
+    </div>
+
+    <button class="confirm imp-choose" id="importChoose">📂 Choose file</button>
+    <p class="imp-private">🔒 The file is read on this device. Nothing is uploaded.<span class="imp-drop-hint"> You can also drop the file here.</span></p>
+  </section>
+
+  <section class="sheet list-sheet import-sheet" id="importSheet" hidden aria-label="Import expenses">
+    <div class="sheet-handle"></div>
+    <div class="list-head">
+      <button class="icon-btn" id="importBack" aria-label="Choose another file">‹</button>
+      <h2>Check and add</h2>
+      <button class="icon-btn" data-close aria-label="Close">✕</button>
+    </div>
+    <div id="importBody"></div>
+  </section>
+
+  <!-- Hamburger menu -->
+  <aside class="drawer" id="drawer" hidden aria-label="Menu">
+    <div class="drawer-head">
+      <span class="drawer-logo">👛</span>
+      <div><strong>Butxaca</strong><small id="drawerSummary"></small></div>
+    </div>
+    <div class="drawer-section">
+      <h3>Period</h3>
+      <div class="seg" id="periodOptions">
+        <button data-period="day">Day</button>
+        <button data-period="week">Week</button>
+        <button data-period="month">Month</button>
+        <button data-period="year">Year</button>
+        <button data-period="all">All</button>
+      </div>
+    </div>
+    <div class="drawer-section">
+      <h3>Main currency</h3>
+      <select id="mainCurrency" class="select"></select>
+      <p class="hint">Totals and the chart use this currency. New expenses start in it.</p>
+    </div>
+    <div class="drawer-section">
+      <h3>Categories <small id="catCount"></small></h3>
+      <p class="hint top">Drag ⠿ to change its place on the circle.</p>
+      <div id="categoriesList"></div>
+      <button class="show-all" id="showAllCats" hidden></button>
+      <div id="newCategorySlot"></div>
+      <button class="add-cat" id="addCategoryBtn">＋ Add category</button>
+      <button class="text-btn muted" id="resetCategories">Restore default categories</button>
+    </div>
+    <div class="drawer-section">
+      <button class="drawer-item" id="installBtn" hidden><span>📲</span> Install app on this phone<b></b></button>
+      <p class="hint install-hint" id="installHint" hidden></p>
+      <button class="drawer-item" id="shareBtn" hidden><span>🔗</span> Share Butxaca with someone<b></b></button>
+      <button class="drawer-item" id="exportBtn"><span>📤</span> Export to spreadsheet (CSV)<b></b></button>
+      <button class="drawer-item" id="importBtn"><span>📥</span> Import from Monefy / CSV<b></b></button>
+      <input type="file" id="importFile" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden />
+    </div>
+    <p class="drawer-foot">v0.6 · your data stays on this device</p>
+  </aside>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
