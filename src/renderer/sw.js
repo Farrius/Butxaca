@@ -1,13 +1,14 @@
 // Offline support: the whole app is a handful of static files, so cache them
 // on install and serve them cache-first. Bump VERSION on every release so
 // phones pick up the new files (the old cache is deleted on activate).
-const VERSION = 'butxaca-v0.6.0';
+const VERSION = 'butxaca-v0.6.1';
 const FILES = [
   './',
   './index.html',
   './styles.css',
   './app.js',
   './data/categories.js',
+  './data/env.js',
   './data/import.js',
   './data/period.js',
   './data/store.js',
@@ -32,7 +33,10 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Staging (…/staging/) is a separate test copy: never serve it from production's cache.
+  if (url.pathname.includes('/staging/')) return;
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((res) => {
       if (res.ok) {

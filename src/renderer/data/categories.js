@@ -5,6 +5,8 @@
 // Deleting a category archives it: it disappears from the board and picker,
 // but past expenses still show its name and icon.
 
+import { STORAGE_PREFIX } from './env.js';
+
 export const DEFAULT_CATEGORIES = [
   { id: 'food',          label: 'Food',          icon: '🛒', color: '#4caf50' },
   { id: 'eating_out',    label: 'Eating out',    icon: '🍽️', color: '#ff7043' },
@@ -34,7 +36,7 @@ export const COLOR_CHOICES = [
   '#4caf50', '#9ccc65', '#fdd835', '#ffa726', '#ff7043', '#8d6e63', '#90a4ae', '#455a64',
 ];
 
-const KEY = 'butxaca.categories.v1';
+const KEY = `${STORAGE_PREFIX}categories.v1`; // 'butxaca.categories.v1' in production
 
 function slug(label) {
   return label.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
