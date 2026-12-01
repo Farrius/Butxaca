@@ -42,6 +42,7 @@
     </main>
 
     <footer class="bottombar">
+      <button id="importHint" class="import-hint" hidden>📥 Coming from Monefy? <b>Import your expenses</b></button>
       <button id="addBtn" class="fab" aria-label="Add expense"><span>+</span> Expense</button>
     </footer>
   </div>
@@ -87,11 +88,42 @@
     <div id="listBody"></div>
   </section>
 
+  <section class="sheet list-sheet import-sheet" id="importIntroSheet" hidden aria-label="Import expenses">
+    <div class="sheet-handle"></div>
+    <div class="list-head">
+      <h2>Import your expenses</h2>
+      <button class="icon-btn" data-close aria-label="Close">✕</button>
+    </div>
+    <p class="imp-lead">Bring your spending history into Butxaca from a file. You'll see everything before it's added.</p>
+    <p class="imp-error" id="importIntroError" role="alert"></p>
+
+    <div class="imp-source-card">
+      <div class="imp-source-title"><span>💚</span> From Monefy</div>
+      <ol class="imp-steps">
+        <li>In Monefy, open <b>Settings</b> and tap <b>Export to file</b>. Any options are fine.</li>
+        <li>Save the file on this phone (Files, Drive, email…).</li>
+        <li>Come back here and tap <b>Choose file</b>.</li>
+      </ol>
+    </div>
+    <div class="imp-source-card">
+      <div class="imp-source-title"><span>👛</span> From a Butxaca backup</div>
+      <p>The file you saved with <b>☰ → Export to spreadsheet</b>. Restoring it twice won't duplicate anything.</p>
+    </div>
+    <div class="imp-source-card">
+      <div class="imp-source-title"><span>🏦</span> From your bank or another app</div>
+      <p>Any <b>CSV</b> file with a date and an amount per row. Most banks offer one under “Download movements”.</p>
+    </div>
+
+    <button class="confirm imp-choose" id="importChoose">📂 Choose file</button>
+    <p class="imp-private">🔒 The file is read on this device. Nothing is uploaded.<span class="imp-drop-hint"> You can also drop the file here.</span></p>
+  </section>
+
   <section class="sheet list-sheet import-sheet" id="importSheet" hidden aria-label="Import expenses">
     <div class="sheet-handle"></div>
     <div class="list-head">
-      <h2 id="importTitle">Import</h2>
-      <button class="icon-btn" id="importClose" aria-label="Close">✕</button>
+      <button class="icon-btn" id="importBack" aria-label="Choose another file">‹</button>
+      <h2>Check and add</h2>
+      <button class="icon-btn" data-close aria-label="Close">✕</button>
     </div>
     <div id="importBody"></div>
   </section>

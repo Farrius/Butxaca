@@ -421,29 +421,68 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .install-hint { margin: 0 0 8px 42px; line-height: 1.45; }
 
 /* ---------- Import from CSV ---------- */
-.import-sheet h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.imp-source { margin: -4px 0 10px; color: var(--muted); font-size: 13px; }
-.imp-box { background: var(--bg); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
-.imp-box summary { font-weight: 600; font-size: 14px; cursor: pointer; }
-.imp-box[open] summary { margin-bottom: 10px; }
-.imp-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; align-items: center; }
-.imp-grid label { font-size: 13px; color: var(--muted); }
-.import-sheet .select { font-size: 14px; padding: 7px 8px; background: #fff; min-width: 0; text-overflow: ellipsis; }
-.imp-summary {
-  display: flex; flex-direction: column; gap: 3px;
-  border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 14px;
-}
-.imp-summary strong { font-size: 17px; }
-.imp-summary span { font-weight: 700; color: var(--danger); font-variant-numeric: tabular-nums; }
-.imp-summary small { color: var(--muted); font-size: 12px; line-height: 1.45; }
-.imp-summary .imp-invalid { color: var(--danger); }
-.imp-warn { background: #fff4e5; color: #8a4b00; border-radius: 12px; padding: 10px 12px; font-size: 14px; }
-.imp-h { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
+.import-sheet .list-head { gap: 4px; }
+.import-sheet .list-head h2 { flex: 1; min-width: 0; }
+.import-sheet .select { font-size: 14px; padding: 8px 9px; background: #fff; min-width: 0; text-overflow: ellipsis; }
+.import-sheet .confirm { width: 100%; margin: 16px 0 0; position: sticky; bottom: 0; box-shadow: 0 -8px 12px var(--card); }
+
+/* Intro: where to get a file */
+.imp-lead { margin: -2px 0 14px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.imp-error { background: #fdecec; color: #a3242a; border-radius: 12px; padding: 10px 12px; font-size: 14px; line-height: 1.4; margin: 0 0 12px; }
+.imp-error:empty { display: none; }
+.imp-source-card { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; font-size: 14px; line-height: 1.45; }
+.imp-source-card p { margin: 4px 0 0; color: var(--muted); }
+.imp-source-title { font-weight: 700; font-size: 15px; display: flex; gap: 8px; align-items: center; }
+.imp-steps { margin: 6px 0 0; padding-left: 20px; color: var(--muted); }
+.imp-steps li { margin: 3px 0; }
+.imp-steps b, .imp-source-card p b { color: var(--ink); font-weight: 600; }
+.imp-choose { font-size: 18px; }
+.imp-private { text-align: center; color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+@media (hover: none) { .imp-drop-hint { display: none; } }
+body.drop-ready .app { outline: 3px dashed var(--brand); outline-offset: -8px; }
+
+/* Review */
+.imp-source { margin: -6px 0 12px; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imp-questions { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.imp-q { background: #fff6e0; border: 1px solid #f3d58b; border-radius: 14px; padding: 12px; }
+.imp-q p { margin: 0 0 10px; font-size: 15px; }
+.imp-q p small { display: block; color: #8a6a1c; font-size: 12px; margin-top: 2px; }
+.imp-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.imp-choices button { background: #fff; border: 1.5px solid var(--line); border-radius: 11px; padding: 10px 6px; font-weight: 600; font-size: 14px; }
+.imp-choices button.sel { border-color: var(--brand); background: #e4f3ee; color: var(--brand-dark); }
+.imp-summary { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+.imp-big { font-size: 18px; font-weight: 700; }
+.imp-total { font-size: 22px; font-weight: 700; color: var(--danger); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.imp-summary > small { color: var(--muted); font-size: 13px; }
+.imp-rows { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
+.imp-rows small { color: var(--muted); font-size: 12px; }
+.imp-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; padding: 4px 0; }
+.imp-row-date { color: var(--muted); }
+.imp-row-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imp-row b { font-variant-numeric: tabular-nums; }
+.imp-skipped { background: var(--bg); border-radius: 12px; padding: 10px 12px; margin-bottom: 14px; font-size: 13px; }
+.imp-skipped ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); }
+.imp-more summary { cursor: pointer; color: var(--brand); font-weight: 600; margin-top: 6px; }
+.imp-more p { margin: 6px 0 0; color: var(--danger); line-height: 1.5; }
+.imp-h { margin: 4px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
 .imp-cat {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 10px; align-items: center;
-  padding: 8px 0; border-bottom: 1px solid var(--line);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.15fr); gap: 8px; align-items: center;
+  padding: 9px 0; border-bottom: 1px solid var(--line);
 }
 .imp-cat-name { display: flex; flex-direction: column; min-width: 0; }
 .imp-cat-name strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .imp-cat-name small { color: var(--muted); font-size: 12px; }
-.import-sheet .confirm { width: 100%; margin: 14px 0 0; position: sticky; bottom: 0; }
+.imp-arrow { color: var(--muted); }
+.imp-badge { background: #e4f3ee; color: var(--brand-dark); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; padding: 2px 6px; border-radius: 6px; vertical-align: 2px; }
+.imp-box { background: var(--bg); border-radius: 12px; padding: 10px 12px; margin-top: 14px; }
+.imp-box summary { font-size: 13px; color: var(--muted); cursor: pointer; }
+.imp-box[open] summary { margin-bottom: 10px; }
+.imp-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; align-items: center; }
+.imp-grid label { font-size: 13px; color: var(--muted); }
+
+/* Main screen shortcut while there are no expenses yet */
+.import-hint {
+  width: 100%; margin-bottom: 8px; padding: 10px; border-radius: 12px;
+  background: #e4f3ee; color: var(--brand-dark); font-size: 14px;
+}
+.import-hint b { font-weight: 700; }
