@@ -87,6 +87,15 @@
     <div id="listBody"></div>
   </section>
 
+  <section class="sheet list-sheet import-sheet" id="importSheet" hidden aria-label="Import expenses">
+    <div class="sheet-handle"></div>
+    <div class="list-head">
+      <h2 id="importTitle">Import</h2>
+      <button class="icon-btn" id="importClose" aria-label="Close">✕</button>
+    </div>
+    <div id="importBody"></div>
+  </section>
+
   <!-- Hamburger menu -->
   <aside class="drawer" id="drawer" hidden aria-label="Menu">
     <div class="drawer-head">
@@ -122,8 +131,10 @@
       <p class="hint install-hint" id="installHint" hidden></p>
       <button class="drawer-item" id="shareBtn" hidden><span>🔗</span> Share Butxaca with someone<b></b></button>
       <button class="drawer-item" id="exportBtn"><span>📤</span> Export to spreadsheet (CSV)<b></b></button>
+      <button class="drawer-item" id="importBtn"><span>📥</span> Import from Monefy / CSV<b></b></button>
+      <input type="file" id="importFile" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden />
     </div>
-    <p class="drawer-foot">v0.5 · your data stays on this device</p>
+    <p class="drawer-foot">v0.6 · your data stays on this device</p>
   </aside>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
