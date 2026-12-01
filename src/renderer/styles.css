@@ -486,3 +486,10 @@ body.drop-ready .app { outline: 3px dashed var(--brand); outline-offset: -8px; }
   background: #e4f3ee; color: var(--brand-dark); font-size: 14px;
 }
 .import-hint b { font-weight: 700; }
+
+/* ---------- Staging (…/staging/): visibly not the real app ---------- */
+body.staging .topbar { background: repeating-linear-gradient(135deg, #8a4b00 0 14px, #a35a00 14px 28px); }
+body.staging .topbar::before {
+  content: 'STAGING · test data only'; display: block; text-align: center;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.8px; color: #ffe0b2; margin-bottom: 2px;
+}

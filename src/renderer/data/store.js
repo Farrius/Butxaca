@@ -6,10 +6,12 @@
 //
 //   id | date (YYYY-MM-DD) | category | amount | currency | note | createdAt
 //
+import { STORAGE_PREFIX } from './env.js';
+
 export const COLUMNS = ['id', 'date', 'category', 'amount', 'currency', 'note', 'createdAt'];
 
-const STORAGE_KEY = 'butxaca.expenses.v1';
-const SETTINGS_KEY = 'butxaca.settings.v1';
+const STORAGE_KEY = `${STORAGE_PREFIX}expenses.v1`; // 'butxaca.expenses.v1' in production
+const SETTINGS_KEY = `${STORAGE_PREFIX}settings.v1`;
 
 function uid() {
   if (globalThis.crypto?.randomUUID) return crypto.randomUUID();

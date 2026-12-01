@@ -1,6 +1,7 @@
 import { CategoryStore, CURRENCIES, ICON_CHOICES, formatMoney } from './data/categories.js';
 import { LocalStore, toCSV } from './data/store.js';
 import { rangeFor, shift, inRange, labelFor, toISODate, parseISODate } from './data/period.js';
+import { IS_STAGING } from './data/env.js';
 import { decodeCSVBytes, readCSV, detectFormats, previewImport, expensesFromPreview, parseDate, normText, NEW_CATEGORY, IMPORT_FIELDS } from './data/import.js';
 
 const store = new LocalStore();
@@ -940,7 +941,8 @@ const isWeb = () => /^https?:$/.test(location.protocol) && !window.butxaca?.isEl
 function setupPWA() {
   if (!isWeb()) return; // Electron / file:// / embedded preview: nothing to install
 
-  if ('serviceWorker' in navigator) {
+  // No offline cache on staging: it must always show the latest test build.
+  if ('serviceWorker' in navigator && !IS_STAGING) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   // Ask the browser not to evict our data under storage pressure.
@@ -992,6 +994,10 @@ async function reload() {
 
 // ---------- Wiring ----------
 function init() {
+  if (IS_STAGING) { // make it obvious this is the test copy
+    document.body.classList.add('staging');
+    document.title = 'Butxaca · STAGING';
+  }
   document.querySelector('#keypad [data-key="."]').textContent = DECIMAL;
   const opts = CURRENCIES.map((c) => `<option value="${c.code}">${c.code} — ${c.name}</option>`).join('');
   $('mainCurrency').innerHTML = opts;

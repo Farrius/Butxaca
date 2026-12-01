@@ -1,0 +1,136 @@
+# Deploys the web app in two steps (see DEPLOY.md):
+#
+#   1. Every push to main → STAGING  https://farrius.github.io/Butxaca/staging/
+#   2. You approve the "production" deployment in GitHub (website or mobile app)
+#      → the exact same files are copied to PRODUCTION  https://farrius.github.io/Butxaca/
+#
+# GitHub Pages hosts one site per repo, so both copies live in the gh-pages branch
+# (production at the root, staging in /staging) and the whole branch is published.
+# Pages setting stays "Source: GitHub Actions".
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write # update the gh-pages branch
+  pages: write
+  id-token: write
+  actions: read # check that production requires approval
+
+# A newer merge replaces a run still waiting for approval, so only the latest
+# staging build can ever be promoted.
+concurrency:
+  group: deploy
+  cancel-in-progress: true
+
+env:
+  BOT_NAME: github-actions[bot]
+  BOT_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test test/*.test.mjs
+
+  staging:
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}staging/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: site
+      - name: Put this build in /staging
+        run: |
+          rm -rf site/staging
+          cp -R app/src/renderer site/staging
+          echo "$GITHUB_SHA" > site/staging/BUILD
+          cd site
+          git config user.name "$BOT_NAME"
+          git config user.email "$BOT_EMAIL"
+          git add -A
+          git commit -q -m "staging: ${GITHUB_SHA::7}" || echo "Nothing changed"
+          git push -q
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+          name: staging-site
+      - id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: staging-site
+
+  # Safety net: if the "production" environment doesn't require approval,
+  # stop here instead of publishing to production on its own.
+  approval-rule:
+    needs: staging
+    runs-on: ubuntu-latest
+    steps:
+      - name: Production must require your approval
+        run: |
+          url="https://api.github.com/repos/$GITHUB_REPOSITORY/environments/production"
+          # Public repo: readable with the job token, or without one as a fallback.
+          json=$(curl -fsS -H "Authorization: Bearer ${{ github.token }}" "$url" || curl -fsS "$url" || echo '{}')
+          rules=$(echo "$json" | jq -r '[.protection_rules[]?.type] | join(",")')
+          if [[ "$rules" != *required_reviewers* ]]; then
+            echo "::error::The 'production' environment doesn't require approval. In the repo: Settings → Environments → production (create it if missing) → tick 'Required reviewers', add yourself, Save. Then re-run this workflow."
+            exit 1
+          fi
+          echo "Production requires approval ($rules)."
+
+  approve:
+    needs: approval-rule
+    runs-on: ubuntu-latest
+    environment: production # ← waits here until you click "Approve and deploy"
+    steps:
+      - run: echo "Approved. Promoting ${GITHUB_SHA::7} from staging to production."
+
+  production:
+    needs: approve
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: site
+      - name: Copy /staging to the root
+        run: |
+          cd site
+          if [ "$(cat staging/BUILD)" != "$GITHUB_SHA" ]; then
+            echo "::error::Staging now holds a different build than the one you approved. Approve the newer run instead."
+            exit 1
+          fi
+          find . -mindepth 1 -maxdepth 1 ! -name staging ! -name .git ! -name .nojekyll -exec rm -rf {} +
+          cp -R staging/. .
+          git config user.name "$BOT_NAME"
+          git config user.email "$BOT_EMAIL"
+          git add -A
+          git commit -q -m "production: ${GITHUB_SHA::7}" || echo "Nothing changed"
+          git push -q
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+          name: production-site
+      - id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: production-site
