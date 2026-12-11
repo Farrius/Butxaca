@@ -107,7 +107,7 @@
     </div>
     <div class="imp-source-card">
       <div class="imp-source-title"><span>👛</span> From a Butxaca backup</div>
-      <p>The file you saved with <b>☰ → Export to spreadsheet</b>. Restoring it twice won't duplicate anything.</p>
+      <p>The file you saved with <b>☰ → Export</b>. Restoring it twice won't duplicate anything.</p>
     </div>
     <div class="imp-source-card">
       <div class="imp-source-title"><span>🏦</span> From your bank or another app</div>
@@ -126,6 +126,14 @@
       <button class="icon-btn" data-close aria-label="Close">✕</button>
     </div>
     <div id="importBody"></div>
+  </section>
+
+  <section class="sheet mini-modal" id="exportSheet" hidden role="dialog" aria-labelledby="exportTitle">
+    <button class="icon-btn mini-close" data-close aria-label="Close">✕</button>
+    <div class="mini-icon" aria-hidden="true">📤</div>
+    <h2 id="exportTitle">Export your expenses</h2>
+    <p class="mini-text" id="exportInfo"></p>
+    <button class="confirm" id="exportConfirm">Export</button>
   </section>
 
   <!-- Hamburger menu -->
@@ -162,11 +170,11 @@
       <button class="drawer-item" id="installBtn" hidden><span>📲</span> Install app on this phone<b></b></button>
       <p class="hint install-hint" id="installHint" hidden></p>
       <button class="drawer-item" id="shareBtn" hidden><span>🔗</span> Share Butxaca with someone<b></b></button>
-      <button class="drawer-item" id="exportBtn"><span>📤</span> Export to spreadsheet (CSV)<b></b></button>
+      <button class="drawer-item" id="exportBtn"><span>📤</span> Export (CSV)<b></b></button>
       <button class="drawer-item" id="importBtn"><span>📥</span> Import from Monefy / CSV<b></b></button>
       <input type="file" id="importFile" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden />
     </div>
-    <p class="drawer-foot">v0.6 · your data stays on this device</p>
+    <p class="drawer-foot">v0.7 · your data stays on this device</p>
   </aside>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
