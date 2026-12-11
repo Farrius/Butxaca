@@ -486,3 +486,26 @@ body.drop-ready .app { outline: 3px dashed var(--brand); outline-offset: -8px; }
   background: #e4f3ee; color: var(--brand-dark); font-size: 14px;
 }
 .import-hint b { font-weight: 700; }
+
+/* ---------- Mini modal (Export) ---------- */
+.mini-modal {
+  top: 50%; bottom: auto;
+  transform: translate(-50%, -50%);
+  width: min(340px, calc(100% - 32px));
+  border-radius: 22px;
+  padding: 22px 20px 18px;
+  text-align: center;
+  animation: pop 0.18s ease;
+}
+.mini-modal h2 { margin: 6px 0 8px; font-size: 19px; }
+.mini-icon { font-size: 38px; line-height: 1; }
+.mini-text { margin: 0 0 18px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.mini-modal .confirm { width: 100%; margin: 0; }
+.mini-close { position: absolute; top: 10px; right: 10px; }
+
+/* ---------- Staging (…/staging/): visibly not the real app ---------- */
+body.staging .topbar { background: repeating-linear-gradient(135deg, #8a4b00 0 14px, #a35a00 14px 28px); }
+body.staging .topbar::before {
+  content: 'STAGING · test data only'; display: block; text-align: center;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.8px; color: #ffe0b2; margin-bottom: 2px;
+}

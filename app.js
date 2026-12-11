@@ -1,6 +1,7 @@
 import { CategoryStore, CURRENCIES, ICON_CHOICES, formatMoney } from './data/categories.js';
 import { LocalStore, toCSV } from './data/store.js';
 import { rangeFor, shift, inRange, labelFor, toISODate, parseISODate } from './data/period.js';
+import { IS_STAGING } from './data/env.js';
 import { decodeCSVBytes, readCSV, detectFormats, previewImport, expensesFromPreview, parseDate, normText, NEW_CATEGORY, IMPORT_FIELDS } from './data/import.js';
 
 const store = new LocalStore();
@@ -574,7 +575,18 @@ function toast(msg, undo, ms = 4000) {
   toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
 
+// ---------- Export: ☰ → Export opens a small modal with one button ----------
+function openExport() {
+  const n = state.expenses.length;
+  $('exportInfo').textContent = n
+    ? `${n === 1 ? 'Your 1 expense' : `All ${n} expenses`} as a CSV file. Open it in Google Sheets or Excel, or keep it as a backup to import later.`
+    : 'No expenses yet. Add some first.';
+  $('exportConfirm').disabled = !n;
+  openSheet('exportSheet');
+}
+
 async function exportCSV() {
+  closeAll();
   const rows = (await store.list()).slice().sort((a, b) => a.date.localeCompare(b.date));
   const csv = toCSV(rows);
   // Inside an embedded/sandboxed page downloads are blocked: copy instead.
@@ -595,7 +607,7 @@ async function exportCSV() {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  toast(`Exported ${rows.length} expenses`);
+  toast(`Exported ${rows.length} expense${rows.length === 1 ? '' : 's'}`);
 }
 
 // ---------- Import from CSV ----------
@@ -940,8 +952,23 @@ const isWeb = () => /^https?:$/.test(location.protocol) && !window.butxaca?.isEl
 function setupPWA() {
   if (!isWeb()) return; // Electron / file:// / embedded preview: nothing to install
 
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+  // No offline cache on staging: it must always show the latest test build.
+  if ('serviceWorker' in navigator && !IS_STAGING) {
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      // Look for a new version each time the app is opened or comes back to the front
+      // (browsers otherwise check rarely, and an installed app can stay on an old version).
+      reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
+    // When a new version takes over, reload once so every file comes from it,
+    // unless the user is in the middle of something (a sheet or the menu is open).
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloading || !$('scrim').hidden) return;
+      reloading = true;
+      location.reload();
+    });
   }
   // Ask the browser not to evict our data under storage pressure.
   navigator.storage?.persist?.().catch(() => {});
@@ -992,6 +1019,10 @@ async function reload() {
 
 // ---------- Wiring ----------
 function init() {
+  if (IS_STAGING) { // make it obvious this is the test copy
+    document.body.classList.add('staging');
+    document.title = 'Butxaca · STAGING';
+  }
   document.querySelector('#keypad [data-key="."]').textContent = DECIMAL;
   const opts = CURRENCIES.map((c) => `<option value="${c.code}">${c.code} — ${c.name}</option>`).join('');
   $('mainCurrency').innerHTML = opts;
@@ -1008,7 +1039,8 @@ function init() {
   document.querySelectorAll('#periodOptions button').forEach((b) =>
     b.addEventListener('click', () => setPeriod(b.dataset.period)));
   $('mainCurrency').addEventListener('change', (e) => setCurrency(e.target.value));
-  $('exportBtn').addEventListener('click', exportCSV);
+  $('exportBtn').addEventListener('click', openExport);
+  $('exportConfirm').addEventListener('click', exportCSV);
 
   // Import
   $('importBtn').addEventListener('click', () => openImportIntro());
