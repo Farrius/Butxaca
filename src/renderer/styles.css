@@ -125,7 +125,8 @@ button:disabled { cursor: default; }
   border-radius: 50%;
   padding: 0;
 }
-.donut svg { width: 100%; height: 100%; display: block; }
+.donut svg { width: 100%; height: 100%; display: block; pointer-events: none; }
+.donut-hit { position: absolute; inset: 0; border-radius: 50%; background: transparent; border: 0; padding: 0; cursor: pointer; }
 .donut-center {
   position: absolute; inset: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -134,6 +135,13 @@ button:disabled { cursor: default; }
 .donut-caption { font-size: calc(var(--d, 200px) * 0.055); color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
 .donut-center strong { font-size: calc(var(--d, 200px) * 0.115); color: var(--danger); margin: 2px 0; }
 .donut-hint { font-size: calc(var(--d, 200px) * 0.045); color: var(--muted); }
+.currency-chip {
+  pointer-events: auto;
+  font-size: calc(var(--d, 200px) * 0.05); font-weight: 700; color: var(--ink);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 999px;
+  padding: 3px 10px; margin: 2px 0 4px;
+}
+.currency-chip:active { transform: scale(0.96); }
 .donut:hover svg { filter: brightness(1.03); }
 .donut:active { transform: translate(-50%, -50%) scale(0.98); }
 
@@ -502,6 +510,18 @@ body.drop-ready .app { outline: 3px dashed var(--brand); outline-offset: -8px; }
 .mini-text { margin: 0 0 18px; color: var(--muted); font-size: 14px; line-height: 1.45; }
 .mini-modal .confirm { width: 100%; margin: 0; }
 .mini-close { position: absolute; top: 10px; right: 10px; }
+
+/* ---------- Currency picker ---------- */
+.currency-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 14px; }
+.currency-opt {
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  border: 1.5px solid var(--line); border-radius: 12px; padding: 8px 4px; background: #fff;
+}
+.currency-opt b { font-size: 15px; }
+.currency-opt small { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.currency-opt.active { border-color: var(--brand); background: #e4f3ee; }
+.currency-note { margin: 0; font-size: 12px; }
+.item-amt .item-conv { display: block; font-size: 11px; color: var(--muted); font-weight: 400; text-align: right; }
 
 /* ---------- Staging (…/staging/): visibly not the real app ---------- */
 body.staging .topbar { background: repeating-linear-gradient(135deg, #8a4b00 0 14px, #a35a00 14px 28px); }
