@@ -3,7 +3,7 @@
 // of two versions (that broke the app: an old index.html with a new app.js).
 // The cached copy is used only when offline or when the network is too slow.
 // Bump VERSION on every release (the old cache is deleted on activate).
-const VERSION = 'butxaca-v0.7.0';
+const VERSION = 'butxaca-v0.8.0';
 const NETWORK_TIMEOUT_MS = 4000;
 const FILES = [
   './',
@@ -12,6 +12,7 @@ const FILES = [
   './app.js',
   './data/categories.js',
   './data/env.js',
+  './data/rates.js',
   './data/import.js',
   './data/period.js',
   './data/store.js',

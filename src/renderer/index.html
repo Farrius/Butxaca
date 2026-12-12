@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#1f8a70" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.frankfurter.dev" />
   <title>Butxaca</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="manifest" href="manifest.webmanifest" />
@@ -31,14 +31,16 @@
 
     <main class="board" id="board">
       <!-- category cells are injected around the donut -->
-      <button class="donut" id="donut" aria-label="Show expenses">
+      <div class="donut" id="donut">
+        <button class="donut-hit" id="donutOpen" aria-label="Show expenses"></button>
         <svg viewBox="0 0 200 200" id="donutSvg" aria-hidden="true"></svg>
         <div class="donut-center">
           <span class="donut-caption">Expenses</span>
           <strong id="totalLabel">€0.00</strong>
+          <button class="currency-chip" id="currencyChip" aria-label="Show totals in another currency">EUR ▾</button>
           <span class="donut-hint">tap for details</span>
         </div>
-      </button>
+      </div>
     </main>
 
     <footer class="bottombar">
@@ -128,6 +130,13 @@
     <div id="importBody"></div>
   </section>
 
+  <section class="sheet mini-modal" id="currencySheet" hidden role="dialog" aria-labelledby="currencyTitle">
+    <button class="icon-btn mini-close" data-close aria-label="Close">✕</button>
+    <h2 id="currencyTitle">Show totals in</h2>
+    <div class="currency-grid" id="currencyGrid"></div>
+    <p class="mini-text currency-note" id="currencyNote"></p>
+  </section>
+
   <section class="sheet mini-modal" id="exportSheet" hidden role="dialog" aria-labelledby="exportTitle">
     <button class="icon-btn mini-close" data-close aria-label="Close">✕</button>
     <div class="mini-icon" aria-hidden="true">📤</div>
@@ -174,7 +183,7 @@
       <button class="drawer-item" id="importBtn"><span>📥</span> Import from Monefy / CSV<b></b></button>
       <input type="file" id="importFile" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden />
     </div>
-    <p class="drawer-foot">v0.7 · your data stays on this device</p>
+    <p class="drawer-foot">v0.8 · your data stays on this device</p>
   </aside>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>

@@ -2,10 +2,12 @@ import { CategoryStore, CURRENCIES, ICON_CHOICES, formatMoney } from './data/cat
 import { LocalStore, toCSV } from './data/store.js';
 import { rangeFor, shift, inRange, labelFor, toISODate, parseISODate } from './data/period.js';
 import { IS_STAGING } from './data/env.js';
+import { RateStore, summarize } from './data/rates.js';
 import { decodeCSVBytes, readCSV, detectFormats, previewImport, expensesFromPreview, parseDate, normText, NEW_CATEGORY, IMPORT_FIELDS } from './data/import.js';
 
 const store = new LocalStore();
 const categories = new CategoryStore(store.storage);
+const rates = new RateStore(store.storage);
 const $ = (id) => document.getElementById(id);
 
 const settings = store.getSettings();
@@ -19,6 +21,7 @@ const state = {
   editing: null, // category being edited in the menu
   showAllCats: false,
   import: null, // CSV import in progress (see "Import from CSV")
+  board: { converted: false }, // last totals on screen (see periodTotals)
 };
 
 // Locale decimal separator ("," in Catalan/Spanish, "." in English).
@@ -36,13 +39,17 @@ function periodExpenses() {
   return state.expenses.filter((e) => inRange(e.date, range));
 }
 
-function totalsByCategory(rows) {
-  const map = new Map();
-  for (const r of rows) {
-    if (r.currency !== state.currency) continue;
-    map.set(r.category, (map.get(r.category) || 0) + r.amount);
-  }
-  return map;
+/** Totals for the period, every currency converted into the one on screen (see data/rates.js). */
+function periodTotals(rows = periodExpenses()) {
+  return summarize(rows, state.currency, rates);
+}
+
+/** "≈ " in front of amounts that include converted currencies. */
+const approx = (t) => (t.converted ? '≈ ' : '');
+
+/** Refresh exchange rates (at most every 12 h) and redraw if they changed. Offline: keep the old ones. */
+function refreshRates() {
+  rates.refresh().then((changed) => { if (changed) render(); }).catch(() => {});
 }
 
 /**
@@ -79,13 +86,13 @@ function renderHeader() {
   $('nextBtn').disabled = isAll;
 }
 
-function catButton(cat, { amount = 0, mode = 'board' } = {}) {
+function catButton(cat, { amount = 0, mode = 'board', approx: isApprox = false } = {}) {
   const btn = document.createElement('button');
   btn.className = 'cat-cell' + (mode === 'board' && !amount ? ' empty' : '');
   btn.style.setProperty('--c', cat.color);
   btn.dataset.category = cat.id;
   btn.title = cat.label;
-  btn.setAttribute('aria-label', amount ? `${cat.label}: ${money(amount)}` : cat.label);
+  btn.setAttribute('aria-label', amount ? `${cat.label}: ${isApprox ? 'about ' : ''}${money(amount)}` : cat.label);
   btn.innerHTML = `<span class="cat-icon">${escapeHtml(cat.icon)}</span>` + (mode === 'board'
     ? `<span class="cat-amount">${amount ? money(amount) : ''}</span>`
     : `<span class="cat-name">${escapeHtml(cat.label)}</span>`);
@@ -101,7 +108,7 @@ function renderBoard(totals) {
     if (!cats.some((c) => c.id === id)) cats.push(categories.get(id));
   }
   for (const cat of cats) {
-    const btn = catButton(cat, { amount: totals.get(cat.id) || 0 });
+    const btn = catButton(cat, { amount: totals.get(cat.id) || 0, approx: state.board.converted });
     btn.addEventListener('click', () => (cat.archived ? openList() : openAmount(cat.id)));
     board.appendChild(btn);
   }
@@ -124,8 +131,9 @@ function layoutBoard() {
   d.style.setProperty('--d', `${donut}px`);
 }
 
-function renderDonut(totals) {
-  const total = [...totals.values()].reduce((a, b) => a + b, 0);
+function renderDonut(t) {
+  const totals = t.byCategory;
+  const total = t.total;
   const r = 80;
   const C = 2 * Math.PI * r;
   const parts = [`<circle cx="100" cy="100" r="${r}" fill="none" stroke="#e3e6ea" stroke-width="26"/>`];
@@ -144,15 +152,17 @@ function renderDonut(totals) {
   }
   parts.push(`<circle cx="100" cy="100" r="66" fill="#fff"/>`);
   $('donutSvg').innerHTML = parts.join('');
-  $('totalLabel').textContent = money(round2(total));
+  $('totalLabel').textContent = approx(t) + money(round2(total));
+  $('currencyChip').textContent = `${state.currency} ▾`;
 }
 
 function render() {
-  const totals = totalsByCategory(periodExpenses());
+  const t = periodTotals();
+  state.board = t;
   $('importHint').hidden = state.expenses.length > 0;
   renderHeader();
-  renderBoard(totals);
-  renderDonut(totals);
+  renderBoard(t.byCategory);
+  renderDonut(t);
   if (!$('listSheet').hidden) renderList();
 }
 
@@ -201,6 +211,24 @@ function setCurrency(code) {
   store.saveSettings({ currency: code });
   renderDrawer();
   render();
+}
+
+// ---------- Currency picker (tap the currency in the middle of the circle) ----------
+function openCurrencyPicker() {
+  $('currencyGrid').innerHTML = CURRENCIES.map((c) => `
+    <button class="currency-opt${c.code === state.currency ? ' active' : ''}" data-code="${c.code}">
+      <b>${c.code}</b><small>${escapeHtml(c.name)}</small>
+    </button>`).join('');
+  const others = new Set(state.expenses.map((e) => e.currency).filter((c) => c !== state.currency));
+  const when = rates.date
+    ? parseISODate(rates.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+    : null;
+  $('currencyNote').textContent = when
+    ? `Expenses in other currencies are converted at European Central Bank rates of ${when}.`
+    : others.size
+      ? 'Exchange rates download the first time you are online. Until then, other currencies are left out.'
+      : 'Expenses in other currencies are converted at European Central Bank rates.';
+  openSheet('currencySheet');
 }
 
 // ---------- Add expense: category picker → amount ----------
@@ -265,7 +293,9 @@ async function confirmAmount() {
   });
   await reload();
   closeAll();
-  const other = row.currency !== state.currency ? ` (shown when main currency is ${row.currency})` : '';
+  const inMain = rates.convert(row.amount, row.currency, state.currency);
+  const other = row.currency === state.currency ? ''
+    : inMain === null ? ' (no exchange rate yet: shown once online)' : ` (≈ ${money(round2(inMain))})`;
   toast(`${formatMoney(row.amount, row.currency)} added to ${categories.get(row.category).label}${other}`, async () => {
     await store.remove(row.id);
     await reload();
@@ -280,25 +310,26 @@ function openList() {
 
 function renderList() {
   const rows = periodExpenses();
-  const inCur = rows.filter((r) => r.currency === state.currency);
-  const total = inCur.reduce((a, r) => a + r.amount, 0);
-  $('listTitle').textContent = `${labelFor(state.period, state.anchor)} · ${money(round2(total))}`;
+  const t = periodTotals(rows);
+  const total = t.total;
+  const shown = rows.filter((r) => rates.convert(r.amount, r.currency, state.currency) !== null);
+  $('listTitle').textContent = `${labelFor(state.period, state.anchor)} · ${approx(t)}${money(round2(total))}`;
   const body = $('listBody');
   body.innerHTML = '';
-  if (!inCur.length) {
-    body.innerHTML = `<div class="empty-state">No expenses in ${state.currency} for this period.<br/>Tap <b>+ Expense</b> to add one.</div>`;
+  if (!rows.length) {
+    body.innerHTML = '<div class="empty-state">No expenses for this period.<br/>Tap <b>+ Expense</b> to add one.</div>';
   }
 
   const groups = new Map();
-  for (const r of inCur) {
+  for (const r of shown) {
     if (!groups.has(r.category)) groups.set(r.category, []);
     groups.get(r.category).push(r);
   }
   const sorted = [...groups.entries()]
-    .map(([cat, items]) => [cat, items, items.reduce((a, r) => a + r.amount, 0)])
+    .map(([cat, items]) => [cat, items, t.byCategory.get(cat) || 0, items.some((r) => r.currency !== state.currency)])
     .sort((a, b) => b[2] - a[2]);
 
-  for (const [catId, items, sum] of sorted) {
+  for (const [catId, items, sum, mixed] of sorted) {
     const cat = categories.get(catId);
     const pct = total ? (sum / total) * 100 : 0;
     const g = document.createElement('div');
@@ -308,7 +339,7 @@ function renderList() {
       <button class="group-row">
         <span class="cat-icon">${escapeHtml(cat.icon)}</span>
         <span class="group-label"><span>${escapeHtml(cat.label)}${cat.archived ? ' <small>(deleted)</small>' : ''}</span><span class="bar"><i style="width:${pct.toFixed(1)}%"></i></span></span>
-        <span class="group-total">${money(round2(sum))}<small>${pct.toFixed(0)}% · ${items.length}</small></span>
+        <span class="group-total">${mixed ? '≈ ' : ''}${money(round2(sum))}<small>${pct.toFixed(0)}% · ${items.length}</small></span>
       </button>`;
     g.querySelector('.group-row').addEventListener('click', () => {
       state.expanded.has(catId) ? state.expanded.delete(catId) : state.expanded.add(catId);
@@ -324,9 +355,11 @@ function renderList() {
           const it = document.createElement('div');
           it.className = 'item';
           const d = parseISODate(r.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+          const conv = r.currency === state.currency ? ''
+            : `<small class="item-conv">≈ ${money(round2(rates.convert(r.amount, r.currency, state.currency)))}</small>`;
           it.innerHTML = `
             <div class="item-meta"><div>${escapeHtml(r.note) || escapeHtml(cat.label)}</div><small>${d}</small></div>
-            <span class="item-amt">${formatMoney(r.amount, r.currency)}</span>
+            <span class="item-amt">${formatMoney(r.amount, r.currency)}${conv}</span>
             <button class="del" aria-label="Delete">✕</button>`;
           it.querySelector('.del').addEventListener('click', async () => {
             await store.remove(r.id);
@@ -343,15 +376,20 @@ function renderList() {
     body.appendChild(g);
   }
 
-  const others = rows.filter((r) => r.currency !== state.currency);
-  if (others.length) {
-    const byCur = {};
-    for (const r of others) byCur[r.currency] = (byCur[r.currency] || 0) + r.amount;
+  const notes = [];
+  if (t.converted && rates.date) {
+    const when = parseISODate(rates.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    notes.push(`Other currencies converted to ${state.currency} at European Central Bank rates of ${when}.`);
+  }
+  const missing = Object.entries(t.missing);
+  if (missing.length) {
+    notes.push(`Not included yet: ${missing.map(([c, a]) => formatMoney(a, c)).join(', ')}. `
+      + 'The exchange rates download the next time you are online.');
+  }
+  if (notes.length) {
     const p = document.createElement('div');
     p.className = 'other-currencies';
-    p.textContent = 'Also in this period: ' +
-      Object.entries(byCur).map(([c, a]) => formatMoney(round2(a), c)).join(', ') +
-      ' — change the main currency in the ☰ menu to see them.';
+    p.textContent = notes.join(' ');
     body.appendChild(p);
   }
 }
@@ -933,8 +971,7 @@ async function confirmImport() {
   closeAll();
   const fmt = (d) => parseISODate(d).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
   const span = fmt(p.range.start) === fmt(p.range.end) ? fmt(p.range.start) : `${fmt(p.range.start)} – ${fmt(p.range.end)}`;
-  const otherCurrency = rows.some((r) => r.currency === state.currency) ? '' : ` · set the main currency to ${rows[0].currency} in ☰ to see them`;
-  toast(`Added ${plural(rows.length, 'expense')} (${span})${otherCurrency}`, async () => {
+  toast(`Added ${plural(rows.length, 'expense')} (${span})`, async () => {
     await store.removeMany(rows.map((r) => r.id));
     dropCategories();
     await reload();
@@ -1086,7 +1123,17 @@ function init() {
 
   // Main flows
   $('addBtn').addEventListener('click', openCategoryPicker);
-  $('donut').addEventListener('click', openList);
+  $('donutOpen').addEventListener('click', openList);
+  $('currencyChip').addEventListener('click', openCurrencyPicker);
+  $('currencyGrid').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-code]');
+    if (!b) return;
+    setCurrency(b.dataset.code);
+    closeAll();
+  });
+  // Exchange rates: now, and whenever the app comes back to the front.
+  refreshRates();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshRates(); });
   $('listClose').addEventListener('click', closeAll);
   $('scrim').addEventListener('click', closeAll);
   $('amountBack').addEventListener('click', openCategoryPicker);
