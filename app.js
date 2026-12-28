@@ -1,7 +1,7 @@
 import { CategoryStore, CURRENCIES, ICON_CHOICES, formatMoney } from './data/categories.js';
 import { LocalStore, toCSV } from './data/store.js';
 import { rangeFor, shift, inRange, labelFor, toISODate, parseISODate } from './data/period.js';
-import { IS_STAGING } from './data/env.js';
+import { APP_VERSION, IS_STAGING } from './data/env.js';
 import { decodeCSVBytes, readCSV, detectFormats, previewImport, expensesFromPreview, parseDate, normText, NEW_CATEGORY, IMPORT_FIELDS } from './data/import.js';
 
 const store = new LocalStore();
@@ -16,6 +16,7 @@ const state = {
   expenses: [],
   entry: { category: null, value: '0', currency: null },
   expanded: new Set(),
+  detail: null, // id of the expense open in the details sheet
   editing: null, // category being edited in the menu
   showAllCats: false,
   import: null, // CSV import in progress (see "Import from CSV")
@@ -322,20 +323,16 @@ function renderList() {
         .sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt))
         .forEach((r) => {
           const it = document.createElement('div');
-          it.className = 'item';
+          it.className = 'item-wrap';
           const d = parseISODate(r.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
           it.innerHTML = `
-            <div class="item-meta"><div>${escapeHtml(r.note) || escapeHtml(cat.label)}</div><small>${d}</small></div>
-            <span class="item-amt">${formatMoney(r.amount, r.currency)}</span>
-            <button class="del" aria-label="Delete">✕</button>`;
-          it.querySelector('.del').addEventListener('click', async () => {
-            await store.remove(r.id);
-            await reload();
-            toast(`Deleted ${formatMoney(r.amount, r.currency)}`, async () => {
-              await store.restore(r);
-              await reload();
-            });
-          });
+            <button class="item-del" tabindex="-1" aria-hidden="true">Delete</button>
+            <button class="item">
+              <span class="item-meta"><span>${escapeHtml(r.note) || escapeHtml(cat.label)}</span><small>${d}</small></span>
+              <span class="item-amt">${formatMoney(r.amount, r.currency)}</span>
+              <span class="item-more" aria-hidden="true">›</span>
+            </button>`;
+          enableSwipe(it, { onTap: () => openDetail(r.id), onDelete: () => deleteExpense(r) });
           list.appendChild(it);
         });
       g.appendChild(list);
@@ -354,6 +351,116 @@ function renderList() {
       ' — change the main currency in the ☰ menu to see them.';
     body.appendChild(p);
   }
+}
+
+async function deleteExpense(r) {
+  await store.remove(r.id);
+  await reload();
+  toast(`Deleted ${formatMoney(r.amount, r.currency)}`, async () => {
+    await store.restore(r);
+    await reload();
+  });
+}
+
+/**
+ * Swipe an expense left: a short swipe uncovers "Delete", a long one deletes.
+ * Pointer events, so it also works dragging with a mouse. Vertical scrolling
+ * stays with the browser (touch-action: pan-y in the CSS).
+ */
+const SWIPE_OPEN = 88; // width of the uncovered "Delete" button, same as .item-del
+let openSwipe = null; // the row left open, if any: { wrap, close }
+
+function enableSwipe(wrap, { onTap, onDelete }) {
+  const row = wrap.querySelector('.item');
+  const del = wrap.querySelector('.item-del');
+  let start = null; // { x, y, from, id }
+  let offset = 0;
+  let swiping = false;
+  let ignoreClick = false;
+
+  const moveTo = (x) => { offset = x; row.style.transform = x ? `translateX(${x}px)` : ''; };
+  const close = () => {
+    moveTo(0);
+    del.tabIndex = -1;
+    del.setAttribute('aria-hidden', 'true');
+    if (openSwipe?.wrap === wrap) openSwipe = null;
+  };
+  const open = () => {
+    moveTo(-SWIPE_OPEN);
+    del.tabIndex = 0;
+    del.removeAttribute('aria-hidden');
+    openSwipe = { wrap, close };
+  };
+  const isLong = () => -offset > wrap.offsetWidth * 0.55;
+
+  row.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary || e.button) return;
+    ignoreClick = false;
+    if (openSwipe && openSwipe.wrap !== wrap) { openSwipe.close(); ignoreClick = true; }
+    start = { x: e.clientX, y: e.clientY, from: offset, id: e.pointerId };
+    swiping = false;
+  });
+  row.addEventListener('pointermove', (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    const dx = e.clientX - start.x;
+    if (!swiping) {
+      if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - start.y)) return;
+      swiping = true;
+      row.setPointerCapture(e.pointerId);
+      wrap.classList.add('swiping');
+    }
+    moveTo(Math.min(0, start.from + dx));
+    wrap.classList.toggle('will-delete', isLong());
+  });
+  const end = (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    start = null;
+    if (!swiping) return;
+    swiping = false;
+    ignoreClick = true; // the click that follows a drag isn't a tap
+    wrap.classList.remove('swiping', 'will-delete');
+    if (e.type === 'pointerup' && isLong()) {
+      moveTo(-wrap.offsetWidth);
+      onDelete();
+    } else if (-offset > SWIPE_OPEN / 2) open();
+    else close();
+  };
+  row.addEventListener('pointerup', end);
+  row.addEventListener('pointercancel', end);
+  row.addEventListener('click', (e) => {
+    if (ignoreClick && e.detail) { ignoreClick = false; return; } // e.detail is 0 for the keyboard
+    if (offset) close();
+    else onTap();
+  });
+  del.addEventListener('click', onDelete);
+}
+
+// ---------- Expense details (tap an expense in the list) ----------
+function openDetail(id) {
+  const r = state.expenses.find((x) => x.id === id);
+  if (!r) return;
+  state.detail = id;
+  const cat = categories.get(r.category);
+  const date = parseISODate(r.date).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const added = r.createdAt ? new Date(r.createdAt) : null;
+  const rows = [
+    ['Category', `${escapeHtml(cat.icon)} ${escapeHtml(cat.label)}${cat.archived ? ' (deleted)' : ''}`],
+    ['Date', escapeHtml(date)],
+    ['Note', r.note ? escapeHtml(r.note) : '<span class="muted">No note</span>'],
+  ];
+  if (added && !Number.isNaN(added.getTime())) {
+    rows.push(['Added', escapeHtml(added.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }))]);
+  }
+  $('detailBody').innerHTML = `
+    <div class="detail-amount">${formatMoney(r.amount, r.currency)}</div>
+    <dl class="detail-rows">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+  openSheet('detailSheet');
+}
+
+async function deleteFromDetail() {
+  const r = state.expenses.find((x) => x.id === state.detail);
+  openList();
+  if (r) await deleteExpense(r);
 }
 
 // ---------- Categories (inline in the menu) ----------
@@ -941,12 +1048,7 @@ async function confirmImport() {
   }, 10000);
 }
 
-// ---------- Install / share (PWA) ----------
-let installPrompt = null;
-const isStandalone = () =>
-  window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) ||
-  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// ---------- Offline and updates (PWA) ----------
 const isWeb = () => /^https?:$/.test(location.protocol) && !window.butxaca?.isElectron && window.self === window.top;
 
 function setupPWA() {
@@ -960,61 +1062,30 @@ function setupPWA() {
       reg.update().catch(() => {});
       document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
     }).catch(() => {});
-    // When a new version takes over, reload once so every file comes from it,
-    // unless the user is in the middle of something (a sheet or the menu is open).
+    // When a new version takes over and this page is still the old one, reload it,
+    // but only in the background: reloading in front of the user looks like a glitch.
     const hadController = !!navigator.serviceWorker.controller;
-    let reloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadController || reloading || !$('scrim').hidden) return;
-      reloading = true;
-      location.reload();
+      const sw = navigator.serviceWorker.controller;
+      if (!hadController || !sw) return;
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = ({ data }) => {
+        if (data === `butxaca-v${APP_VERSION}`) return; // this page already came fresh from the network
+        const reloadIfHidden = () => { if (document.hidden && $('scrim').hidden) location.reload(); };
+        document.addEventListener('visibilitychange', reloadIfHidden);
+        reloadIfHidden();
+      };
+      sw.postMessage('version', [port2]);
     });
   }
   // Ask the browser not to evict our data under storage pressure.
   navigator.storage?.persist?.().catch(() => {});
-
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault(); // show our own button instead (Android / desktop Chrome)
-    installPrompt = e;
-    renderInstall();
-  });
-  window.addEventListener('appinstalled', () => { installPrompt = null; renderInstall(); toast('Butxaca installed'); });
-
-  $('installBtn').addEventListener('click', async () => {
-    if (installPrompt) {
-      installPrompt.prompt();
-      await installPrompt.userChoice.catch(() => {});
-      installPrompt = null;
-      renderInstall();
-    } else {
-      $('installHint').hidden = !$('installHint').hidden;
-    }
-  });
-
-  $('shareBtn').addEventListener('click', async () => {
-    const url = location.href.split('#')[0];
-    try {
-      if (navigator.share) await navigator.share({ title: 'Butxaca', text: 'Track your spending with Butxaca', url });
-      else { await navigator.clipboard.writeText(url); toast('Link copied'); }
-    } catch { /* share sheet dismissed */ }
-  });
-  renderInstall();
-}
-
-function renderInstall() {
-  if (!isWeb()) return;
-  const installed = isStandalone();
-  $('shareBtn').hidden = false;
-  $('installBtn').hidden = installed || (!installPrompt && !isIOS());
-  $('installHint').textContent = isIOS()
-    ? 'In Safari, tap the Share button (square with an arrow), then “Add to Home Screen”.'
-    : 'Open your browser menu (⋮) and choose “Install app” or “Add to Home screen”.';
-  if (installed || installPrompt) $('installHint').hidden = true;
 }
 
 async function reload() {
   state.expenses = await store.list();
   render();
+  document.body.classList.remove('booting'); // everything is in place: show the board
 }
 
 // ---------- Wiring ----------
@@ -1024,6 +1095,7 @@ function init() {
     document.title = 'Butxaca · STAGING';
   }
   document.querySelector('#keypad [data-key="."]').textContent = DECIMAL;
+  $('appVersion').textContent = `v${APP_VERSION} · your data stays on this device`;
   const opts = CURRENCIES.map((c) => `<option value="${c.code}">${c.code} — ${c.name}</option>`).join('');
   $('mainCurrency').innerHTML = opts;
   $('currencySelect').innerHTML = CURRENCIES.map((c) => `<option value="${c.code}">${c.code}</option>`).join('');
@@ -1088,6 +1160,8 @@ function init() {
   $('addBtn').addEventListener('click', openCategoryPicker);
   $('donut').addEventListener('click', openList);
   $('listClose').addEventListener('click', closeAll);
+  $('detailBack').addEventListener('click', openList);
+  $('detailDelete').addEventListener('click', deleteFromDetail);
   $('scrim').addEventListener('click', closeAll);
   $('amountBack').addEventListener('click', openCategoryPicker);
   $('confirmBtn').addEventListener('click', confirmAmount);
