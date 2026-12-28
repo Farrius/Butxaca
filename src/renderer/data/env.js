@@ -1,3 +1,6 @@
+// App version. Bump it together with VERSION in sw.js (a test checks they match).
+export const APP_VERSION = '0.8.0';
+
 // Which copy of the app is running.
 //
 // The deploy publishes the same files twice (see DEPLOY.md):

@@ -7,18 +7,18 @@ Control de despeses a l'estil de Monefy: **toca +, tria una categoria i escriu l
 **https://farrius.github.io/Butxaca/**
 
 - **iPhone (Safari):** Compartir → *Afegir a la pantalla d'inici*
-- **Android (Chrome):** ☰ → *Install app on this phone*
+- **Android (Chrome):** menú ⋮ del navegador → *Instal·la l'aplicació*
 
 S'obre a pantalla completa i funciona sense connexió. Per compartir-la, envia l'enllaç.
-De moment les despeses només es guarden al mòbil de cadascú; fes servir ☰ → *Export* com a còpia de seguretat.
+De moment les despeses només es guarden al mòbil de cadascú; fes servir ☰ → *Export CSV* com a còpia de seguretat.
 
 ## Què fa
 
 - **+ Expense** → categoria → import, moneda, data i nota.
 - Categories en cercle al voltant del gràfic; toca'n una per afegir-hi una despesa directament.
-- Toca el gràfic per veure el desglossament i esborrar despeses (amb *Undo*).
+- Toca el gràfic per veure el desglossament. Toca una despesa per veure'n el detall, o llisca-la cap a l'esquerra per esborrar-la (amb *Undo*).
 - **‹ ›** o lliscar sobre el cercle canvia de període; lliscar des de la vora esquerra obre el menú.
-- **Menú ☰:** període, moneda principal, categories (afegir, editar nom i emoji, esborrar, arrossegar per reordenar) i exportar a CSV.
+- **Menú ☰:** període, moneda principal, categories (afegir, editar nom i emoji, esborrar, arrossegar per reordenar) i exportar o importar CSV (Monefy, bancs, altres apps).
 
 ## Desenvolupament
 
@@ -31,8 +31,8 @@ npm run build:single  # tota l'app en un sol fitxer HTML a dist/
 ```
 
 - Tota l'app és a `src/renderer/` (HTML/CSS/JS, sense compilació). Electron (`src/main/`) només l'embolcalla per a l'escriptori.
-- Cada push a `main` es publica automàticament a GitHub Pages (`.github/workflows/pages.yml`).
-- Si canvies fitxers de `src/renderer/`, puja `VERSION` a `src/renderer/sw.js` perquè els mòbils rebin l'actualització.
+- Cada push a `main` es publica a staging, i a producció quan l'aproves (vegeu `DEPLOY.md`).
+- Si canvies fitxers de `src/renderer/`, puja `VERSION` a `src/renderer/sw.js` i `APP_VERSION` a `src/renderer/data/env.js` perquè els mòbils rebin l'actualització.
 
 ## Dades
 

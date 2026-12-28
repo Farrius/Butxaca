@@ -3,7 +3,7 @@
 // of two versions (that broke the app: an old index.html with a new app.js).
 // The cached copy is used only when offline or when the network is too slow.
 // Bump VERSION on every release (the old cache is deleted on activate).
-const VERSION = 'butxaca-v0.7.0';
+const VERSION = 'butxaca-v0.8.0';
 const NETWORK_TIMEOUT_MS = 4000;
 const FILES = [
   './',
@@ -37,6 +37,11 @@ self.addEventListener('activate', (event) => {
       .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
+});
+
+// The page asks which version this is, to know whether it needs to reload.
+self.addEventListener('message', (event) => {
+  if (event.data === 'version') event.ports[0]?.postMessage(VERSION);
 });
 
 self.addEventListener('fetch', (event) => {
