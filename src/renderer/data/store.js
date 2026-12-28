@@ -53,7 +53,8 @@ export class LocalStore {
     this.storage = storage;
   }
 
-  async list() {
+  /** All rows, read right now. Changes below read and write in one go, so none can get lost in between. */
+  rows() {
     try {
       const rows = JSON.parse(this.storage.getItem(STORAGE_KEY) || '[]');
       return Array.isArray(rows) ? rows : [];
@@ -62,13 +63,27 @@ export class LocalStore {
     }
   }
 
-  async #save(rows) {
+  /** False if nothing was ever saved here, or it can't be read any more. */
+  readable() {
+    try { return Array.isArray(JSON.parse(this.storage.getItem(STORAGE_KEY))); } catch { return false; }
+  }
+
+  async list() {
+    return this.rows();
+  }
+
+  /** Swap all rows for these (used by sync). */
+  replaceRows(rows) {
     this.storage.setItem(STORAGE_KEY, JSON.stringify(rows));
+  }
+
+  async #save(rows) {
+    this.replaceRows(rows);
   }
 
   async add(input) {
     const row = makeExpense(input);
-    const rows = await this.list();
+    const rows = this.rows();
     rows.push(row);
     await this.#save(rows);
     return row;
@@ -76,19 +91,19 @@ export class LocalStore {
 
   /** Re-insert an existing row as-is (used for "undo delete"). */
   async restore(row) {
-    const rows = await this.list();
+    const rows = this.rows();
     if (!rows.some((r) => r.id === row.id)) rows.push(row);
     await this.#save(rows);
   }
 
   async remove(id) {
-    const rows = await this.list();
+    const rows = this.rows();
     await this.#save(rows.filter((r) => r.id !== id));
   }
 
   /** Add rows already built with makeExpense, in one write (CSV import). */
   async addMany(newRows) {
-    const rows = await this.list();
+    const rows = this.rows();
     rows.push(...newRows);
     await this.#save(rows);
   }
@@ -96,7 +111,7 @@ export class LocalStore {
   /** Remove several rows at once (undo an import). */
   async removeMany(ids) {
     const drop = new Set(ids);
-    const rows = await this.list();
+    const rows = this.rows();
     await this.#save(rows.filter((r) => !drop.has(r.id)));
   }
 

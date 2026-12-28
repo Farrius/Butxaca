@@ -1,0 +1,25 @@
+rules_version = '2';
+// Each person can read and write only their own items. Everything else is closed.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function isItem(d) {
+      return d.keys().hasOnly(['data', 't', 'deleted', 'syncedAt'])
+        && d.keys().hasAll(['data', 't', 'deleted', 'syncedAt'])
+        && d.data is string && d.data.size() < 20000
+        && d.t is int
+        && d.deleted is bool
+        && d.syncedAt == request.time;
+    }
+    match /users/{uid}/items/{item} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && isItem(request.resource.data);
+    }
+    match /users-staging/{uid}/items/{item} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && isItem(request.resource.data);
+    }
+  }
+}

@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#1f8a70" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com" />
   <title>Butxaca</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="manifest" href="manifest.webmanifest" />
@@ -17,10 +17,13 @@
   <!-- Fetch every script at once instead of one after another. -->
   <link rel="modulepreload" href="app.js" />
   <link rel="modulepreload" href="data/categories.js" />
+  <link rel="modulepreload" href="data/cloud-config.js" />
+  <link rel="modulepreload" href="data/cloud.js" />
   <link rel="modulepreload" href="data/env.js" />
   <link rel="modulepreload" href="data/import.js" />
   <link rel="modulepreload" href="data/period.js" />
   <link rel="modulepreload" href="data/store.js" />
+  <link rel="modulepreload" href="data/sync.js" />
 </head>
 <body class="booting">
   <div class="app">
@@ -115,7 +118,7 @@
     <p class="imp-lead">Choose a CSV file from Monefy, your bank, another app or a Butxaca export. You'll see everything before it's added.</p>
     <p class="imp-error" id="importIntroError" role="alert"></p>
     <button class="confirm imp-choose" id="importChoose">📂 Choose file</button>
-    <p class="imp-private">🔒 The file is read on this device. Nothing is uploaded.<span class="imp-drop-hint"> You can also drop the file here.</span></p>
+    <p class="imp-private">🔒 <span id="importPrivacy"></span><span class="imp-drop-hint"> You can also drop the file here.</span></p>
   </section>
 
   <section class="sheet list-sheet import-sheet" id="importSheet" hidden aria-label="Import expenses">
@@ -165,6 +168,17 @@
       <div id="newCategorySlot"></div>
       <button class="add-cat" id="addCategoryBtn">＋ Add category</button>
       <button class="text-btn muted" id="resetCategories">Restore default categories</button>
+    </div>
+    <div class="drawer-section" id="syncSection" hidden>
+      <h3>Sync</h3>
+      <div id="syncSignedOut">
+        <button class="sync-in" id="signInBtn"><span aria-hidden="true">☁️</span> Sign in with Google</button>
+        <p class="hint" id="signInHint"></p>
+      </div>
+      <div class="sync-account" id="syncSignedIn" hidden>
+        <div><strong id="syncEmail"></strong><small id="syncStatus" role="status"></small></div>
+        <button class="text-btn" id="signOutBtn">Sign out</button>
+      </div>
     </div>
     <div class="drawer-section">
       <button class="drawer-item" id="exportBtn"><span>📤</span> Export CSV<b></b></button>

@@ -444,6 +444,17 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .error { color: var(--danger); font-size: 12px; margin: 0 0 6px; }
 .error:empty { display: none; }
 
+/* ---------- Sync ---------- */
+.sync-in {
+  width: 100%; height: 46px; border-radius: 11px; border: 1px solid var(--line); background: #fff;
+  font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 10px;
+}
+.sync-in:hover { background: var(--bg); }
+.sync-account { display: flex; align-items: center; gap: 8px; }
+.sync-account div { flex: 1; min-width: 0; }
+.sync-account strong { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sync-account small { color: var(--muted); font-size: 12px; }
+
 /* ---------- Import from CSV ---------- */
 .import-sheet .list-head { gap: 4px; }
 .import-sheet .list-head h2 { flex: 1; min-width: 0; }
