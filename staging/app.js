@@ -3,9 +3,14 @@ import { LocalStore, toCSV } from './data/store.js';
 import { rangeFor, shift, inRange, labelFor, toISODate, parseISODate } from './data/period.js';
 import { APP_VERSION, IS_STAGING } from './data/env.js';
 import { decodeCSVBytes, readCSV, detectFormats, previewImport, expensesFromPreview, parseDate, normText, NEW_CATEGORY, IMPORT_FIELDS } from './data/import.js';
+import { CLOUD_CONFIG } from './data/cloud-config.js';
+import { Cloud } from './data/cloud.js';
+import { Sync } from './data/sync.js';
 
 const store = new LocalStore();
 const categories = new CategoryStore(store.storage);
+const cloud = new Cloud(CLOUD_CONFIG, store.storage);
+const sync = new Sync({ store, categories, cloud });
 const $ = (id) => document.getElementById(id);
 
 const settings = store.getSettings();
@@ -155,6 +160,7 @@ function render() {
   renderBoard(totals);
   renderDonut(totals);
   if (!$('listSheet').hidden) renderList();
+  noteChanges();
 }
 
 // ---------- Overlays ----------
@@ -186,6 +192,7 @@ function renderDrawer() {
     b.classList.toggle('active', b.dataset.period === state.period));
   $('mainCurrency').value = state.currency;
   renderCategories();
+  renderSync();
   $('drawerSummary').textContent = `${state.period === 'all' ? 'All time' : state.period} · ${state.currency}`;
 }
 
@@ -1048,6 +1055,149 @@ async function confirmImport() {
   }, 10000);
 }
 
+// ---------- Sync with a Google account ----------
+// data/cloud.js talks to Google, data/sync.js decides what to send and bring in.
+// Here: the menu section, and when to sync.
+const syncAvailable = () => cloud.configured && isWeb();
+const syncUI = { status: 'ok', at: null }; // status: 'ok' | 'syncing' | 'offline' | 'key' | 'error'
+let noteTimer;
+
+function renderSync() {
+  const available = syncAvailable();
+  const user = available ? cloud.user : null;
+  $('syncSection').hidden = !available;
+  $('syncSignedOut').hidden = !!user;
+  $('syncSignedIn').hidden = !user;
+  $('signInHint').textContent = sync.linkedUid
+    ? 'Signed out: changes stay on this device until you sign in again.'
+    : 'See the same expenses on your phone and your computer. Your expenses are encrypted: only you can read them. The key is kept in a hidden folder in your Google Drive; Butxaca can\'t see your files.';
+  if (user) {
+    const time = syncUI.at?.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    $('syncEmail').textContent = user.email;
+    $('syncStatus').textContent = {
+      ok: time ? `Synced at ${time}` : 'Not synced yet',
+      syncing: 'Syncing…',
+      offline: 'Offline. Changes will sync later.',
+      key: 'Your key changed on another device. Sign in again to keep syncing.',
+      error: "Couldn't sync. Butxaca will try again.",
+    }[syncUI.status];
+    $('signAgainBtn').hidden = syncUI.status !== 'key';
+  }
+  $('appVersion').textContent = `v${APP_VERSION} · ${user ? 'your data syncs with your account' : 'your data stays on this device'}`;
+  $('importPrivacy').textContent = user
+    ? 'The file is read on this device. The expenses you add sync to your account.'
+    : 'The file is read on this device. Nothing is uploaded.';
+}
+
+/** Called after every render: if the data changed, remember it and sync soon. */
+function noteChanges() {
+  if (!syncAvailable() || !sync.linkedUid) return;
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => {
+    try { sync.track(); } catch { return; } // device storage is full: the next sync tries again
+    if (sync.pending) syncNow();
+  }, 400);
+}
+
+async function syncNow() {
+  if (!syncAvailable() || !cloud.user || syncUI.status === 'syncing') return;
+  syncUI.status = 'syncing';
+  renderSync();
+  try {
+    const changed = await sync.run();
+    syncUI.status = 'ok';
+    syncUI.at = new Date();
+    if (changed) refreshFromStorage();
+    if (sync.pending) noteChanges(); // something changed while syncing
+  } catch (err) {
+    syncUI.status = { offline: 'offline', 'key-changed': 'key' }[err.code] || 'error';
+    if (err.code === 'signed-out') toast('Your session ended. Sign in again in ☰ to keep syncing.');
+    // Changes from the account may have come in before the error.
+    refreshFromStorage({ quiet: true });
+  }
+  renderSync();
+}
+
+/** Show what is saved now (after a sync, or a change in another tab). */
+function refreshFromStorage({ quiet = false } = {}) {
+  if (document.body.classList.contains('is-dragging')) return;
+  categories.reload();
+  state.expenses = store.rows();
+  state.currency = store.getSettings().currency;
+  if (!$('drawer').hidden && !state.editing) renderDrawer();
+  render();
+  if (quiet) clearTimeout(noteTimer); // don't retry at once after an error
+}
+
+/** Coming back from Google's sign-in page: the answer is in the address, after "#". */
+async function finishSignIn() {
+  let proof;
+  const { hash } = location;
+  try {
+    proof = cloud.readReturn(hash);
+    if (!proof) return;
+    history.replaceState(null, '', location.pathname + location.search); // it's private: out of the address and history
+    const session = await cloud.finishSignIn(proof);
+    const other = sync.linkedUid && sync.linkedUid !== session.uid;
+    if (other) {
+      const lost = sync.pending ? ` ${plural(sync.pending, 'change')} not synced yet will be lost.` : '';
+      if (store.rows().length && !confirm(`This device has expenses from another Google account. Replace them with the ones from ${session.email}?${lost}`)) {
+        toast('Sign-in cancelled. Nothing changed.');
+        return;
+      }
+    }
+    let key;
+    try {
+      key = await cloud.fetchKey(session, proof.accessToken);
+    } catch (err) {
+      if (err.code !== 'no-key') throw err;
+      if (!confirm("Your key is no longer in your Google Drive, so the expenses in your account can't be read here.\n\nIf another device still has them, press Cancel and sign in with Google again there first: that restores the key.\n\nPress OK to go on with a new key and only what's on this device.")) {
+        toast('Sign-in cancelled. Nothing changed.');
+        return;
+      }
+      key = await cloud.fetchKey(session, proof.accessToken, { startNew: true });
+    }
+    if (other) {
+      sync.clearDevice();
+      refreshFromStorage();
+    }
+    const newKey = cloud.savedKey(session.uid) !== key;
+    cloud.saveKey(session.uid, key);
+    cloud.saveSession(session);
+    sync.link(session.uid, { newKey });
+    toast(`Signed in as ${session.email}`);
+  } catch (err) {
+    if (!proof) history.replaceState(null, '', location.pathname + location.search);
+    toast({ cancelled: 'Sign-in cancelled', 'no-permission': 'To sync, allow the Google Drive folder too: your key is kept there.', offline: 'No connection. Try signing in again later.' }[err.code] || "Couldn't sign in. Please try again.");
+  }
+}
+
+async function setupSync() {
+  renderSync();
+  if (!syncAvailable()) return;
+  const signIn = () => {
+    if (!navigator.onLine) return toast('You need a connection to sign in');
+    location.href = cloud.startSignIn(location.origin + location.pathname.replace(/index\.html$/, ''));
+  };
+  $('signInBtn').addEventListener('click', signIn);
+  $('signAgainBtn').addEventListener('click', signIn);
+  $('signOutBtn').addEventListener('click', () => {
+    cloud.signOut();
+    syncUI.at = null;
+    renderSync();
+    toast('Signed out. Your expenses stay on this device.');
+  });
+  // When to sync: on opening, on coming back, when the connection returns, after a change
+  // (noteChanges), and every minute while the app is on screen.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
+  window.addEventListener('online', syncNow);
+  setInterval(() => { if (!document.hidden) syncNow(); }, 60000);
+  window.addEventListener('storage', () => { refreshFromStorage(); renderSync(); }); // another tab
+  await finishSignIn();
+  renderSync();
+  syncNow();
+}
+
 // ---------- Offline and updates (PWA) ----------
 const isWeb = () => /^https?:$/.test(location.protocol) && !window.butxaca?.isElectron && window.self === window.top;
 
@@ -1095,7 +1245,6 @@ function init() {
     document.title = 'Butxaca · STAGING';
   }
   document.querySelector('#keypad [data-key="."]').textContent = DECIMAL;
-  $('appVersion').textContent = `v${APP_VERSION} · your data stays on this device`;
   const opts = CURRENCIES.map((c) => `<option value="${c.code}">${c.code} — ${c.name}</option>`).join('');
   $('mainCurrency').innerHTML = opts;
   $('currencySelect').innerHTML = CURRENCIES.map((c) => `<option value="${c.code}">${c.code}</option>`).join('');
@@ -1221,6 +1370,7 @@ function init() {
 
   new ResizeObserver(layoutBoard).observe($('board'));
   setupPWA();
+  setupSync();
   reload();
 }
 
