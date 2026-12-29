@@ -8,7 +8,8 @@
     "start": "electron .",
     "web": "node scripts/serve.js",
     "build:single": "node scripts/build-single.js",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "test:cloud": "npx --yes firebase-tools@16 emulators:exec --project demo-butxaca \"node --test test/cloud/*.test.mjs\""
   },
   "author": "Farrius",
   "license": "MIT",

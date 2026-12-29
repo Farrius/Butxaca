@@ -10,7 +10,7 @@ Control de despeses a l'estil de Monefy: **toca +, tria una categoria i escriu l
 - **Android (Chrome):** menú ⋮ del navegador → *Instal·la l'aplicació*
 
 S'obre a pantalla completa i funciona sense connexió. Per compartir-la, envia l'enllaç.
-De moment les despeses només es guarden al mòbil de cadascú; fes servir ☰ → *Export CSV* com a còpia de seguretat.
+Les despeses es guarden al mòbil. Si la sincronització està activada ([`SYNC.md`](SYNC.md)), inicia sessió amb Google a ☰ → *Sync* per veure-les també a l'ordinador. Si no, fes servir ☰ → *Export CSV* com a còpia de seguretat.
 
 ## Què fa
 
@@ -45,8 +45,6 @@ Els `id` de categoria no canvien mai (les categories esborrades s'arxiven), aix�
 
 ## Properes passes
 
-1. **Google Sheets com a base de dades**, amb inici de sessió de Google des del mateix mòbil.
-2. Importar des del full de càlcul.
-3. **Despeses recurrents** (lloguer, subscripcions…) afegides cada mes.
-4. Apps a l'App Store i a Google Play amb Capacitor.
-5. Editar despeses i conversió de monedes.
+1. **Despeses recurrents** (lloguer, subscripcions…) afegides cada mes.
+2. Apps a l'App Store i a Google Play amb Capacitor.
+3. Editar despeses i conversió de monedes.

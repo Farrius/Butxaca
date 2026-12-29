@@ -19,3 +19,17 @@ jobs:
         run: node --test test/*.test.mjs
       - name: Single-file build
         run: node scripts/build-single.js
+
+  # Real sign-in, sync and database rules, against Firebase's local emulators.
+  cloud:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - run: npm run test:cloud

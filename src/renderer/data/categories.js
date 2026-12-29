@@ -57,6 +57,28 @@ export class CategoryStore {
     return DEFAULT_CATEGORIES.map((c) => ({ ...c }));
   }
 
+  /** The categories every new device starts with. */
+  defaults() {
+    return DEFAULT_CATEGORIES.map((c) => ({ ...c }));
+  }
+
+  /** False if they were never changed on this device, or can't be read any more. */
+  readable() {
+    try { return Array.isArray(JSON.parse(this.storage.getItem(KEY))); } catch { return false; }
+  }
+
+  /** Read them again: another tab or a sync may have changed them. */
+  reload() {
+    this.items = this.#load();
+  }
+
+  /** Swap all categories for these (used by sync). */
+  replaceAll(items) {
+    if (!items.length) return;
+    this.items = items;
+    this.#save();
+  }
+
   #save() {
     this.storage.setItem(KEY, JSON.stringify(this.items));
   }
