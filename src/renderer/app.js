@@ -1059,7 +1059,7 @@ async function confirmImport() {
 // data/cloud.js talks to Google, data/sync.js decides what to send and bring in.
 // Here: the menu section, and when to sync.
 const syncAvailable = () => cloud.configured && isWeb();
-const syncUI = { status: 'ok', at: null }; // status: 'ok' | 'syncing' | 'offline' | 'error'
+const syncUI = { status: 'ok', at: null }; // status: 'ok' | 'syncing' | 'offline' | 'key' | 'error'
 let noteTimer;
 
 function renderSync() {
@@ -1070,7 +1070,7 @@ function renderSync() {
   $('syncSignedIn').hidden = !user;
   $('signInHint').textContent = sync.linkedUid
     ? 'Signed out: changes stay on this device until you sign in again.'
-    : 'See the same expenses on your phone and your computer. Butxaca only gets your name and email, not your Drive or Gmail.';
+    : 'See the same expenses on your phone and your computer. Your expenses are encrypted: only you can read them. The key is kept in a hidden folder in your Google Drive; Butxaca can\'t see your files.';
   if (user) {
     const time = syncUI.at?.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
     $('syncEmail').textContent = user.email;
@@ -1078,8 +1078,10 @@ function renderSync() {
       ok: time ? `Synced at ${time}` : 'Not synced yet',
       syncing: 'Syncing…',
       offline: 'Offline. Changes will sync later.',
+      key: 'Your key changed on another device. Sign in again to keep syncing.',
       error: "Couldn't sync. Butxaca will try again.",
     }[syncUI.status];
+    $('signAgainBtn').hidden = syncUI.status !== 'key';
   }
   $('appVersion').textContent = `v${APP_VERSION} · ${user ? 'your data syncs with your account' : 'your data stays on this device'}`;
   $('importPrivacy').textContent = user
@@ -1108,7 +1110,7 @@ async function syncNow() {
     if (changed) refreshFromStorage();
     if (sync.pending) noteChanges(); // something changed while syncing
   } catch (err) {
-    syncUI.status = err.code === 'offline' ? 'offline' : 'error';
+    syncUI.status = { offline: 'offline', 'key-changed': 'key' }[err.code] || 'error';
     if (err.code === 'signed-out') toast('Your session ended. Sign in again in ☰ to keep syncing.');
     // Changes from the account may have come in before the error.
     refreshFromStorage({ quiet: true });
@@ -1143,25 +1145,42 @@ async function finishSignIn() {
         toast('Sign-in cancelled. Nothing changed.');
         return;
       }
+    }
+    let key;
+    try {
+      key = await cloud.fetchKey(session, proof.accessToken);
+    } catch (err) {
+      if (err.code !== 'no-key') throw err;
+      if (!confirm("Your key is no longer in your Google Drive, so the expenses in your account can't be read here.\n\nIf another device still has them, press Cancel and sign in with Google again there first: that restores the key.\n\nPress OK to go on with a new key and only what's on this device.")) {
+        toast('Sign-in cancelled. Nothing changed.');
+        return;
+      }
+      key = await cloud.fetchKey(session, proof.accessToken, { startNew: true });
+    }
+    if (other) {
       sync.clearDevice();
       refreshFromStorage();
     }
+    const newKey = cloud.savedKey(session.uid) !== key;
+    cloud.saveKey(session.uid, key);
     cloud.saveSession(session);
-    sync.link(session.uid);
+    sync.link(session.uid, { newKey });
     toast(`Signed in as ${session.email}`);
   } catch (err) {
     if (!proof) history.replaceState(null, '', location.pathname + location.search);
-    toast({ cancelled: 'Sign-in cancelled', offline: 'No connection. Try signing in again later.' }[err.code] || "Couldn't sign in. Please try again.");
+    toast({ cancelled: 'Sign-in cancelled', 'no-permission': 'To sync, allow the Google Drive folder too: your key is kept there.', offline: 'No connection. Try signing in again later.' }[err.code] || "Couldn't sign in. Please try again.");
   }
 }
 
 async function setupSync() {
   renderSync();
   if (!syncAvailable()) return;
-  $('signInBtn').addEventListener('click', () => {
+  const signIn = () => {
     if (!navigator.onLine) return toast('You need a connection to sign in');
     location.href = cloud.startSignIn(location.origin + location.pathname.replace(/index\.html$/, ''));
-  });
+  };
+  $('signInBtn').addEventListener('click', signIn);
+  $('signAgainBtn').addEventListener('click', signIn);
   $('signOutBtn').addEventListener('click', () => {
     cloud.signOut();
     syncUI.at = null;

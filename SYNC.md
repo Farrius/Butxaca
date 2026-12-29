@@ -4,16 +4,16 @@ People can sign in with Google (☰ → *Sync*) and see the same expenses, categ
 
 **It is off until `src/renderer/data/cloud-config.js` is filled in.** Until then the *Sync* section doesn't show.
 
-## Why Firebase and not Google Drive
+## Nobody else can read the data
 
-| | Drive's hidden app folder | Firebase (chosen) |
-|---|---|---|
-| Google asks the person for | access to the app's own data **in their Drive** | name and email |
-| Stays signed in | no: without a server of ours, access lasts about an hour | yes, until they sign out |
-| Where the data is | each person's Drive | our Firebase project |
-| Who can read it | only the app | the person, **and whoever manages the Firebase project** |
+Everything is encrypted on the device before it is sent. The database only holds scrambled text, so not even whoever manages the Firebase project can read an amount, a note or a category.
 
-The last row is the price: if other people use the app, their expenses are in your project. Tell them.
+- **What the project's manager does see:** each person's email, how many items they have, and when they sync.
+- **Where the key is:** on the person's devices and in the hidden folder that Google Drive gives each app. That is why Google asks for permission to manage *the app's own data* in Drive. The app can't see the person's files.
+- **If the key disappears from Drive** (the person deleted the app's data there): any device that still has the expenses restores it by signing in again. If there is no such device, the expenses can't be recovered, by anyone.
+- **The limit:** the app's code comes from this repository, so whoever can publish it could change it. Protect the GitHub account with two-step verification.
+
+Why not keep everything in Drive, without Firebase? Without a server of ours, access to Drive lasts about an hour, so people would have to reconnect all the time. This way Drive is used only when signing in.
 
 ## One-time setup
 
@@ -26,9 +26,13 @@ Names in Google's consoles may differ slightly.
    - `https://farrius.github.io/Butxaca/`
    - `https://farrius.github.io/Butxaca/staging/`
    - `http://localhost:5173/` (to try it on your computer)
-5. **Database.** *Firestore Database* → create, in *production mode*, location `eur3` (Europe). The location can't be changed later.
-6. **Rules.** *Firestore Database* → *Rules* → paste [`firestore.rules`](firestore.rules) → *Publish*. **Don't skip this:** the rules are what keeps each person's data private. Publish them again whenever that file changes.
-7. **Connect the app.** *Project settings* → *Your apps* → add a **Web** app. Put its `apiKey` and `projectId`, and the client ID from step 2, in `src/renderer/data/cloud-config.js`. They are public values, not passwords.
+5. **Drive permission**, for the key. In [console.cloud.google.com](https://console.cloud.google.com), same project:
+   - *APIs & Services* → *Library* → **Google Drive API** → *Enable*.
+   - *Google Auth Platform* → *Data access* → *Add or remove scopes* → tick `.../auth/drive.appdata` → save.
+   - *Google Auth Platform* → *Audience* → *Publish app*. While it is in *Testing*, only the people you list can sign in.
+6. **Database.** *Firestore Database* → create, in *production mode*, location `eur3` (Europe). The location can't be changed later.
+7. **Rules.** *Firestore Database* → *Rules* → paste [`firestore.rules`](firestore.rules) → *Publish*. **Don't skip this:** the rules stop people from reaching each other's items. Publish them again whenever that file changes.
+8. **Connect the app.** *Project settings* → *Your apps* → add a **Web** app. Put its `apiKey` and `projectId`, and the client ID from step 2, in `src/renderer/data/cloud-config.js`. They are public values, not passwords.
 
 Then merge, and try it on **staging** first: it keeps its data apart (`users-staging`).
 
@@ -46,4 +50,4 @@ With the app on the home screen: sign in, cancel a sign-in, close and reopen the
 - Signing out leaves the expenses on the device.
 - The desktop (Electron) app doesn't sync yet: use the website on the computer.
 
-Code: `data/cloud.js` (Google and the database), `data/sync.js` (what to send and bring in). Tests: `npm test`, and `npm run test:cloud` against Firebase's emulators (Java 25+; runs on every PR).
+Code: `data/vault.js` (encryption), `data/cloud.js` (Google and the database), `data/sync.js` (what to send and bring in). Tests: `npm test`, and `npm run test:cloud` against Firebase's emulators (Java 25+; runs on every PR).

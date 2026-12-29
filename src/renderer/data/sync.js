@@ -71,10 +71,16 @@ export class Sync {
     return Object.values(this.#state()?.items || {}).filter((i) => i.p).length;
   }
 
-  /** Start syncing this device with an account (does nothing if it already is). */
-  link(uid) {
-    if (this.linkedUid === uid) return;
-    this.#save(this.#firstState(uid));
+  /**
+   * Start syncing this device with an account, or go on after signing in again.
+   * newKey: the account's key changed, so everything here must be sent again under the new one.
+   */
+  link(uid, { newKey = false } = {}) {
+    const state = this.#state();
+    if (state?.uid !== uid) return this.#save(this.#firstState(uid));
+    state.cursor = null;
+    if (newKey) for (const i of Object.values(state.items)) if (i.t > 0) i.p = 1;
+    this.#save(state);
   }
 
   /**

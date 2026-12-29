@@ -1,16 +1,16 @@
 rules_version = '2';
-// Each person can read and write only their own items. Everything else is closed.
+// Each person can read and write only their own items, and only encrypted ones
+// (see data/vault.js). Everything else is closed.
 service cloud.firestore {
   match /databases/{database}/documents {
     function isOwner(uid) {
       return request.auth != null && request.auth.uid == uid;
     }
     function isItem(d) {
-      return d.keys().hasOnly(['data', 't', 'deleted', 'syncedAt'])
-        && d.keys().hasAll(['data', 't', 'deleted', 'syncedAt'])
-        && d.data is string && d.data.size() < 20000
-        && d.t is int
-        && d.deleted is bool
+      return d.keys().hasOnly(['c', 'k', 'syncedAt'])
+        && d.keys().hasAll(['c', 'k', 'syncedAt'])
+        && d.c is string && d.c.size() < 30000
+        && d.k is string && d.k.size() == 16
         && d.syncedAt == request.time;
     }
     match /users/{uid}/items/{item} {

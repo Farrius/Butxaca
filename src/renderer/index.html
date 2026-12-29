@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#1f8a70" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com" />
   <title>Butxaca</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="manifest" href="manifest.webmanifest" />
@@ -24,6 +24,7 @@
   <link rel="modulepreload" href="data/period.js" />
   <link rel="modulepreload" href="data/store.js" />
   <link rel="modulepreload" href="data/sync.js" />
+  <link rel="modulepreload" href="data/vault.js" />
 </head>
 <body class="booting">
   <div class="app">
@@ -177,6 +178,7 @@
       </div>
       <div class="sync-account" id="syncSignedIn" hidden>
         <div><strong id="syncEmail"></strong><small id="syncStatus" role="status"></small></div>
+        <button class="text-btn" id="signAgainBtn" hidden>Sign in again</button>
         <button class="text-btn" id="signOutBtn">Sign out</button>
       </div>
     </div>

@@ -18,6 +18,7 @@ const FILES = [
   './data/period.js',
   './data/store.js',
   './data/sync.js',
+  './data/vault.js',
   './manifest.webmanifest',
   './icon.svg',
   './icons/icon-192.png',
